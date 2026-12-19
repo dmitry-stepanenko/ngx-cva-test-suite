@@ -22,11 +22,12 @@ export const checkCVATestStepToFail = (
     it = function (name, callback) {
         it = itRef;
         let failed = false;
-        const wrappedCallback = function () {
+        const wrappedCallback = async function () {
             try {
+                // The suite's tests are async now, so a failure arrives as a rejection.
                 // @ts-expect-error omitting irrelevant errors
                 // eslint-disable-next-line prefer-rest-params
-                callback?.apply(this, arguments);
+                await callback?.apply(this, arguments);
             } catch (error: any) {
                 console.log('Test failed as expected', error.toString());
                 failed = true;

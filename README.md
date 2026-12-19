@@ -6,7 +6,7 @@
     <img src="https://img.shields.io/npm/v/ngx-cva-test-suite.svg?logo=npm&logoColor=fff&label=NPM+package&color=limegreen" alt="NPM package" />
 </a>
 
-`ngx-cva-test-suite` provides an extensive set of test cases, ensuring your custom controls behave as intended. Package is designed and tested to work properly with both **Jest** and **Jasmine** test runners.
+`ngx-cva-test-suite` provides an extensive set of test cases, ensuring your custom controls behave as intended. Package is designed and tested to work properly with both **Jest** and **Jasmine** test runners. **Vitest** is supported too, with one setup requirement (see [Vitest setup](#vitest-setup)).
 
 It provides various configurations, that allows even the most non-standard components to be properly tested.
 
@@ -24,6 +24,19 @@ In the repository you can also [find few simple CVA components](apps/integration
 ```
 npm i ngx-cva-test-suite --save-dev
 ```
+
+## Vitest setup
+
+Run Vitest with `globals: true`:
+
+```ts
+// vitest.config.ts
+export default defineConfig({
+    test: { globals: true },
+});
+```
+
+This suite calls `describe`, `it`, `beforeEach` and `expect` as globals, the same way Jest and Jasmine provide them. With `globals: false` those names do not exist, and the suite fails on its first `describe`. Turning globals on also provides `vi`, which the suite uses to create spies.
 
 ## Simple Usage
 
@@ -234,7 +247,7 @@ If set to true, `ControlValueAccessor.setDisabledState()` function will not be c
 
 #### testRunnerType?: TestRunnerType
 
-Test suite will automatically detect whether it's Jest or Jasmine environment. If needed, this can be overriden
+Test suite will automatically detect whether it's Vitest, Jest or Jasmine environment. If needed, this can be overriden
 
 #### excludeSteps?: CVATestSteps[];
 

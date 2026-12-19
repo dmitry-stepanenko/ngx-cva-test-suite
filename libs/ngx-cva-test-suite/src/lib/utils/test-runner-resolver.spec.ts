@@ -1,0 +1,70 @@
+import { TestRunnerType } from '../models/test-runner.models';
+import { TestRunnerResolver } from './test-runner-resolver';
+
+// The resolver reads "vi" as a global, so the tests put a fake one there.
+const globalRef = globalThis as any;
+
+describe('TestRunnerResolver', () => {
+    afterEach(() => {
+        // A leak here would change the detected runner for every later test.
+        delete process.env.VITEST;
+        delete globalRef.vi;
+    });
+
+    describe('runner detection', () => {
+        it('detects Jest when no Vitest marker is present', () => {
+            expect(new TestRunnerResolver().testRunnerType).toBe(TestRunnerType.Jest);
+        });
+
+        it('detects Vitest from the VITEST env variable', () => {
+            process.env.VITEST = 'true';
+            expect(new TestRunnerResolver().testRunnerType).toBe(TestRunnerType.Vitest);
+        });
+
+        it('detects Vitest from the "vi" global', () => {
+            globalRef.vi = {};
+            expect(new TestRunnerResolver().testRunnerType).toBe(TestRunnerType.Vitest);
+        });
+
+        it('prefers Vitest when a setup aliases "jest" to "vi"', () => {
+            // Some projects moving to Vitest set globalThis.jest = vi.
+            globalRef.vi = {};
+            expect(typeof jest).not.toBe('undefined');
+            expect(new TestRunnerResolver().testRunnerType).toBe(TestRunnerType.Vitest);
+        });
+
+        it('honours an explicitly forced type', () => {
+            expect(new TestRunnerResolver(TestRunnerType.Jasmine).testRunnerType).toBe(TestRunnerType.Jasmine);
+        });
+    });
+
+    describe('Vitest spies', () => {
+        it('creates spies through "vi"', () => {
+            const spy = {} as any;
+            globalRef.vi = { fn: () => spy };
+            expect(new TestRunnerResolver(TestRunnerType.Vitest).createSpy('name')).toBe(spy);
+        });
+
+        it('spies on a method through "vi"', () => {
+            const spy = {} as any;
+            const target = { method: () => undefined };
+            globalRef.vi = { spyOn: () => spy };
+            expect(new TestRunnerResolver(TestRunnerType.Vitest).spyOn(target, 'method')).toBe(spy);
+        });
+    });
+
+    describe('expectToHaveBeenNthCalledWith', () => {
+        // A Vitest mock has no "calls.argsFor", so the Jasmine branch would crash on it.
+        it('uses the matcher for Vitest, not the Jasmine fallback', () => {
+            const spy = jest.fn();
+            spy('a');
+            new TestRunnerResolver(TestRunnerType.Vitest).expectToHaveBeenNthCalledWith(spy as any, 1, ['a']);
+        });
+
+        it('still uses the matcher for Jest', () => {
+            const spy = jest.fn();
+            spy('a');
+            new TestRunnerResolver(TestRunnerType.Jest).expectToHaveBeenNthCalledWith(spy as any, 1, ['a']);
+        });
+    });
+});

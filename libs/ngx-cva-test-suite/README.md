@@ -2,7 +2,7 @@
 
 ## Standardise your custom UI form components with ControlValueAccessor Test Suite
 
-`ngx-cva-test-suite` provides an extensive set of test cases, ensuring your custom controls behave as intended. Package is designed and tested to work properly with both **Jest** and **Jasmine** test runners.
+`ngx-cva-test-suite` provides an extensive set of test cases, ensuring your custom controls behave as intended. Package is designed and tested to work properly with both **Jest** and **Jasmine** test runners. **Vitest** is supported too, with one setup requirement (see [Vitest setup](#vitest-setup)).
 
 It provides various configurations, that allows even the most non-standard components to be properly tested.
 
@@ -20,6 +20,19 @@ In the repository you can also [find few simple CVA components](https://github.c
 ```
 npm i ngx-cva-test-suite --save-dev
 ```
+
+## Vitest setup
+
+Run Vitest with `globals: true`:
+
+```ts
+// vitest.config.ts
+export default defineConfig({
+    test: { globals: true },
+});
+```
+
+This suite calls `describe`, `it`, `beforeEach` and `expect` as globals. With `globals: false` those names do not exist, and the suite fails on its first `describe`.
 
 ## Simple Usage
 

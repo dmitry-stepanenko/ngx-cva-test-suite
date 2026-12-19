@@ -1,4 +1,4 @@
-import { ComponentFixture, fakeAsync, flush, TestBed, tick, waitForAsync } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { CVATestConfig, CVAComponentType, CVATestSteps } from './models/test-config.models';
 import { By } from '@angular/platform-browser';
 import { DebugElement } from '@angular/core';
@@ -53,12 +53,10 @@ export function runValueAccessorTests<T extends CVAComponentType, H = T>(config:
         let onTouchedSpy: CompatibleSpy;
         let setDisabledStateSpy: CompatibleSpy;
 
-        beforeEach(
-            waitForAsync(() => {
-                TestBed.configureTestingModule(config.testModuleMetadata);
-                TestBed.compileComponents();
-            })
-        );
+        beforeEach(async () => {
+            TestBed.configureTestingModule(config.testModuleMetadata);
+            await TestBed.compileComponents();
+        });
 
         beforeEach(() => {
             if (config.hostTemplate) {
@@ -146,7 +144,7 @@ export function runValueAccessorTests<T extends CVAComponentType, H = T>(config:
         }
 
         if (includedSteps.has(CVATestSteps.ValueSetExternally)) {
-            it('value set externally', fakeAsync(() => {
+            it('value set externally', async () => {
                 // Tests how much times each method should be called
                 // when value is set externally (e.g. when used in the reactive form, form will call "writeValue")
                 // expecting the "writeValue" to not cause any "onChange" or "onTouched" function calls
@@ -155,31 +153,31 @@ export function runValueAccessorTests<T extends CVAComponentType, H = T>(config:
                 expect(onChangeSpy).toHaveBeenCalledTimes(0);
                 expect(onTouchedSpy).toHaveBeenCalledTimes(0);
                 componentInstance.writeValue(getValuesFn()[1]);
-                tick(config.customDelay ?? 100);
+                await waitForDelay(config);
                 expectComponentValueToEqual(getValuesFn()[1]);
                 expect(writeValueSpy).toHaveBeenCalledTimes(2);
                 testRunnerResolver.expectToHaveBeenNthCalledWith(writeValueSpy, 2, [getValuesFn()[1]]);
                 expect(onChangeSpy).toHaveBeenCalledTimes(0);
                 expect(onTouchedSpy).toHaveBeenCalledTimes(0);
                 componentInstance.writeValue(getValuesFn()[2]);
-                tick(config.customDelay ?? 100);
+                await waitForDelay(config);
                 expectComponentValueToEqual(getValuesFn()[2]);
                 expect(writeValueSpy).toHaveBeenCalledTimes(3);
                 testRunnerResolver.expectToHaveBeenNthCalledWith(writeValueSpy, 3, [getValuesFn()[2]]);
                 expect(onChangeSpy).toHaveBeenCalledTimes(0);
                 expect(onTouchedSpy).toHaveBeenCalledTimes(0);
-            }));
+            });
         }
 
         if (includedSteps.has(CVATestSteps.ResetHandledProperly)) {
-            it("form control's reset() is handled properly", fakeAsync(() => {
+            it("form control's reset() is handled properly", async () => {
                 setupPlainValues();
                 expect(writeValueSpy).toHaveBeenCalledTimes(1);
                 expect(onChangeSpy).toHaveBeenCalledTimes(0);
                 expect(onTouchedSpy).toHaveBeenCalledTimes(0);
                 expectComponentValueToEqual(getValuesFn()[0]);
                 componentInstance.writeValue(null);
-                tick(config.customDelay ?? 100);
+                await waitForDelay(config);
                 expect(writeValueSpy).toHaveBeenCalledTimes(2);
                 testRunnerResolver.expectToHaveBeenNthCalledWith(writeValueSpy, 2, [null]);
                 expect(onChangeSpy).toHaveBeenCalledTimes(0);
@@ -188,39 +186,39 @@ export function runValueAccessorTests<T extends CVAComponentType, H = T>(config:
                     'Component\'s value after calling "control.reset()" didn\'t meet the expectations.\n' +
                     'If component is expected to get specific value, when nullish one is applied, provide is as "resetCustomValue" in test config.';
                 expectComponentValueToEqual(config.resetCustomValue?.value ?? null, context);
-            }));
+            });
         }
 
         if (!config.disabledStateNotSupported && includedSteps.has(CVATestSteps.SettingDisabledState)) {
-            it('setting the disabled state does not trigger "onChange" or "onTouched"', fakeAsync(() => {
+            it('setting the disabled state does not trigger "onChange" or "onTouched"', async () => {
                 // Tests if setting disabled state doesn't call the "onChange" or "onTouched"
                 setupPlainValues();
                 componentInstance.setDisabledState(true);
-                tick(config.customDelay ?? 100);
+                await waitForDelay(config);
                 componentInstance.writeValue(getValuesFn()[1]);
                 expectComponentValueToEqual(getValuesFn()[1]);
                 testRunnerResolver.expectToHaveBeenNthCalledWith(writeValueSpy, 2, [getValuesFn()[1]]);
                 expect(setDisabledStateSpy).toHaveBeenCalledTimes(1);
                 expect(onChangeSpy).toHaveBeenCalledTimes(0);
                 expect(onTouchedSpy).toHaveBeenCalledTimes(0);
-                tick(config.customDelay ?? 100);
+                await waitForDelay(config);
                 componentInstance.setDisabledState(false);
-                tick(config.customDelay ?? 100);
+                await waitForDelay(config);
                 componentInstance.writeValue(getValuesFn()[2]);
-                tick(config.customDelay ?? 100);
+                await waitForDelay(config);
                 expectComponentValueToEqual(getValuesFn()[2]);
                 testRunnerResolver.expectToHaveBeenNthCalledWith(writeValueSpy, 3, [getValuesFn()[2]]);
                 expect(setDisabledStateSpy).toHaveBeenCalledTimes(2);
                 expect(onChangeSpy).toHaveBeenCalledTimes(0);
                 expect(onTouchedSpy).toHaveBeenCalledTimes(0);
-            }));
+            });
         }
 
         if (
             typeof config.internalValueChangeSetter === 'function' &&
             includedSteps.has(CVATestSteps.ValueChangedInternally)
         ) {
-            it('value changed internally', fakeAsync(() => {
+            it('value changed internally', async () => {
                 // Tests the approach that is used to set value in the component, when the change is internal
                 // E.g. option of a select is clicked or user typed in the input.
                 // When value is set, "onChange" (and "onTouched" depending on the "blur" behavior) methods are expected to be invoked
@@ -228,17 +226,17 @@ export function runValueAccessorTests<T extends CVAComponentType, H = T>(config:
                 expect(writeValueSpy).toHaveBeenCalledTimes(1);
                 expect(onChangeSpy).toHaveBeenCalledTimes(0);
                 expect(onTouchedSpy).toHaveBeenCalledTimes(0);
-                config.internalValueChangeSetter!(fixture, getValuesFn()[1]);
-                flush(); // is needed in case "internalValueChangeSetter" returns a Promise
-                tick(config.customDelay ?? 100);
+                // "internalValueChangeSetter" may return a Promise, so await it.
+                await config.internalValueChangeSetter!(fixture, getValuesFn()[1]);
+                await waitForDelay(config);
                 expectComponentValueToEqual(getValuesFn()[1]);
                 testRunnerResolver.expectToHaveBeenNthCalledWith(onChangeSpy, 1, [getValuesFn()[1]]);
                 expect(onTouchedSpy).toHaveBeenCalledTimes(config.supportsOnBlur ? 0 : 1);
-            }));
+            });
         }
 
         if (config.supportsOnBlur && includedSteps.has(CVATestSteps.OnBlurSupport)) {
-            it('should emit onTouched event, when "blur" event has been dispatched', fakeAsync(() => {
+            it('should emit onTouched event, when "blur" event has been dispatched', async () => {
                 setupPlainValues();
                 let nativeControlDebugElement: DebugElement;
                 let nativeControl: EventTarget | undefined;
@@ -258,14 +256,22 @@ export function runValueAccessorTests<T extends CVAComponentType, H = T>(config:
                 nativeControl?.dispatchEvent(focusEvent);
                 expect(onTouchedSpy).toHaveBeenCalledTimes(0);
 
-                tick(config.customDelay ?? 100);
+                await waitForDelay(config);
 
                 const blurEvent = new Event('blur');
                 nativeControl?.dispatchEvent(blurEvent);
                 expect(onTouchedSpy).toHaveBeenCalledTimes(1);
-            }));
+            });
         }
     });
+}
+
+/**
+ * Waits in real time, because the component may emit onChange from a timer.
+ * A fake clock is not used, so the suite also runs without zone.js/testing.
+ */
+function waitForDelay(config: CVATestConfig<any>): Promise<void> {
+    return new Promise((resolve) => setTimeout(resolve, config.customDelay ?? 100));
 }
 
 function getValues(): [string, string, string] {
