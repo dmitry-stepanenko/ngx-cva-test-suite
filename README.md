@@ -228,7 +228,7 @@ If your component is not supposed to work with `null` as a value, specify what y
 
 #### disabledStateNotSupported?: boolean
 
-Set this to true, if component cannot be disabled.
+Set this to true, if component cannot be disabled. The component then does not need to implement `setDisabledState()`.
 
 If set to true, `ControlValueAccessor.setDisabledState()` function will not be checked for existance and correct behavior.
 

@@ -1,7 +1,7 @@
 import { ComponentFixture, fakeAsync, flush, TestBed, tick, waitForAsync } from '@angular/core/testing';
+import { ControlValueAccessor } from '@angular/forms';
 import { CVATestConfig, CVAComponentType, CVATestSteps } from './models/test-config.models';
 import { By } from '@angular/platform-browser';
-import { DebugElement } from '@angular/core';
 import { CompatibleSpy } from './models/test-runner.models';
 import { TestRunnerResolver } from './utils/test-runner-resolver';
 
@@ -31,17 +31,18 @@ import { TestRunnerResolver } from './utils/test-runner-resolver';
  *
  * ```
  */
-export function runValueAccessorTests<T extends CVAComponentType, H = T>(config: CVATestConfig<T, H>) {
+export function runValueAccessorTests<T extends ControlValueAccessor, H = T>(config: CVATestConfig<T, H>) {
     validateConfig(config);
 
     describe(`${tryGetName(config)} value accessor tests`, () => {
         const getValuesFn = typeof config.getValues === 'function' ? config.getValues : getValues;
         const testRunnerResolver = new TestRunnerResolver(config.testRunnerType);
 
-        const includedSteps = new Set<CVATestSteps>(
-            config.includeSteps ?? (Object.values(CVATestSteps).filter((v) => !isNaN(v as any)) as CVATestSteps[])
-        );
-        config.excludeSteps?.forEach((step) => includedSteps.delete(step));
+        const includedSteps = resolveSteps(config);
+        const requiredMethods: (keyof CVAComponentType)[] = ['registerOnChange', 'registerOnTouched', 'writeValue'];
+        if (!config.disabledStateNotSupported) {
+            requiredMethods.push('setDisabledState');
+        }
 
         let componentInstance: CVAComponentType;
         let fixture: ComponentFixture<H>;
@@ -95,13 +96,33 @@ export function runValueAccessorTests<T extends CVAComponentType, H = T>(config:
             onChangeSpy = testRunnerResolver.createSpy('onChangeSpy');
             onTouchedSpy = testRunnerResolver.createSpy('onTouchedSpy');
 
-            registerOnChangeSpy = testRunnerResolver.spyOn(componentInstance, 'registerOnChange');
-            registerOnTouchedSpy = testRunnerResolver.spyOn(componentInstance, 'registerOnTouched');
-            writeValueSpy = testRunnerResolver.spyOn(componentInstance, 'writeValue');
-            setDisabledStateSpy = testRunnerResolver.spyOn(componentInstance, 'setDisabledState');
+            registerOnChangeSpy = spyOnIfDefined('registerOnChange');
+            registerOnTouchedSpy = spyOnIfDefined('registerOnTouched');
+            writeValueSpy = spyOnIfDefined('writeValue');
+            setDisabledStateSpy = spyOnIfDefined('setDisabledState');
         });
 
+        // A missing method is reported by "expectMethodsDefined", which names it, not by a spy that cannot be created.
+        function spyOnIfDefined(method: keyof CVAComponentType): CompatibleSpy {
+            return typeof componentInstance[method] === 'function'
+                ? testRunnerResolver.spyOn(componentInstance, method)
+                : (undefined as unknown as CompatibleSpy);
+        }
+
+        function expectMethodsDefined(): void {
+            const missing = requiredMethods.filter((method) => typeof componentInstance[method] !== 'function');
+            if (missing.length > 0) {
+                const hint = missing.includes('setDisabledState')
+                    ? ' If the component cannot be disabled, set "disabledStateNotSupported" to true.'
+                    : '';
+                throw new Error(
+                    `The component does not implement ${missing.map((method) => `"${method}()"`).join(', ')}.${hint}`
+                );
+            }
+        }
+
         function setupPlainValues() {
+            expectMethodsDefined();
             componentInstance.registerOnChange(onChangeSpy);
             componentInstance.registerOnTouched(onTouchedSpy);
             componentInstance.writeValue(getValuesFn()[0]);
@@ -140,7 +161,9 @@ export function runValueAccessorTests<T extends CVAComponentType, H = T>(config:
                 expect(writeValueSpy).toHaveBeenCalledTimes(1);
                 expect(onChangeSpy).toHaveBeenCalledTimes(0);
                 expect(onTouchedSpy).toHaveBeenCalledTimes(0);
-                expect(setDisabledStateSpy).toHaveBeenCalledTimes(0);
+                if (setDisabledStateSpy) {
+                    expect(setDisabledStateSpy).toHaveBeenCalledTimes(0);
+                }
                 expectComponentValueToEqual(getValuesFn()[0]);
             });
         }
@@ -191,7 +214,7 @@ export function runValueAccessorTests<T extends CVAComponentType, H = T>(config:
             }));
         }
 
-        if (!config.disabledStateNotSupported && includedSteps.has(CVATestSteps.SettingDisabledState)) {
+        if (includedSteps.has(CVATestSteps.SettingDisabledState)) {
             it('setting the disabled state does not trigger "onChange" or "onTouched"', fakeAsync(() => {
                 // Tests if setting disabled state doesn't call the "onChange" or "onTouched"
                 setupPlainValues();
@@ -216,10 +239,7 @@ export function runValueAccessorTests<T extends CVAComponentType, H = T>(config:
             }));
         }
 
-        if (
-            typeof config.internalValueChangeSetter === 'function' &&
-            includedSteps.has(CVATestSteps.ValueChangedInternally)
-        ) {
+        if (includedSteps.has(CVATestSteps.ValueChangedInternally)) {
             it('value changed internally', fakeAsync(() => {
                 // Tests the approach that is used to set value in the component, when the change is internal
                 // E.g. option of a select is clicked or user typed in the input.
@@ -237,31 +257,27 @@ export function runValueAccessorTests<T extends CVAComponentType, H = T>(config:
             }));
         }
 
-        if (config.supportsOnBlur && includedSteps.has(CVATestSteps.OnBlurSupport)) {
+        if (includedSteps.has(CVATestSteps.OnBlurSupport)) {
             it('should emit onTouched event, when "blur" event has been dispatched', fakeAsync(() => {
                 setupPlainValues();
-                let nativeControlDebugElement: DebugElement;
-                let nativeControl: EventTarget | undefined;
-                if (config.nativeControlSelector) {
-                    nativeControlDebugElement = fixture.debugElement.query(By.css(config.nativeControlSelector));
-                    nativeControl = nativeControlDebugElement?.nativeElement;
-                }
-                try {
-                    expect(nativeControl).toBeDefined();
-                } catch (error) {
-                    console.error(
+                // "validateConfig" ensures the selector is set when "supportsOnBlur" is
+                const nativeControl: EventTarget | undefined = fixture.debugElement.query(
+                    By.css(config.nativeControlSelector!)
+                )?.nativeElement;
+                if (!nativeControl) {
+                    throw new Error(
                         `Could not find control by provided nativeControlSelector: "${config.nativeControlSelector}"`
                     );
                 }
                 expect(onTouchedSpy).toHaveBeenCalledTimes(0);
                 const focusEvent = new Event('focus');
-                nativeControl?.dispatchEvent(focusEvent);
+                nativeControl.dispatchEvent(focusEvent);
                 expect(onTouchedSpy).toHaveBeenCalledTimes(0);
 
                 tick(config.customDelay ?? 100);
 
                 const blurEvent = new Event('blur');
-                nativeControl?.dispatchEvent(blurEvent);
+                nativeControl.dispatchEvent(blurEvent);
                 expect(onTouchedSpy).toHaveBeenCalledTimes(1);
             }));
         }
@@ -279,6 +295,30 @@ function validateConfig(config: CVATestConfig<any>) {
     if (config.includeSteps && config.excludeSteps) {
         throw new Error('Either "includeSteps" or "excludeSteps" can be specified, not both.');
     }
+    if (resolveSteps(config).size === 0) {
+        throw new Error(
+            'No step left to test. "ValueChangedInternally" needs "internalValueChangeSetter", ' +
+                '"OnBlurSupport" needs "supportsOnBlur", and "SettingDisabledState" needs "disabledStateNotSupported" unset.'
+        );
+    }
+}
+
+/** Steps that register a test: included by the config, and supported by its options. */
+function resolveSteps(config: CVATestConfig<any>): Set<CVATestSteps> {
+    const steps = new Set<CVATestSteps>(
+        config.includeSteps ?? (Object.values(CVATestSteps).filter((v) => !isNaN(v as any)) as CVATestSteps[])
+    );
+    config.excludeSteps?.forEach((step) => steps.delete(step));
+    if (config.disabledStateNotSupported) {
+        steps.delete(CVATestSteps.SettingDisabledState);
+    }
+    if (typeof config.internalValueChangeSetter !== 'function') {
+        steps.delete(CVATestSteps.ValueChangedInternally);
+    }
+    if (!config.supportsOnBlur) {
+        steps.delete(CVATestSteps.OnBlurSupport);
+    }
+    return steps;
 }
 
 function tryGetName(config: CVATestConfig<any>): string {
