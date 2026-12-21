@@ -157,9 +157,7 @@ by html blur event using native control (see `nativeControlSelector` in this con
 #### nativeControlSelector?: string
 
 CSS selector for the element, that should dispatch `blur` event. Required and used only if `supportsOnBlur` is set to true.
-The suite dispatches `blur` on the element matching this selector. If that does not call `onTouched`, it also dispatches a bubbling `focusout`, which composite controls often listen to instead.
-
-Elements inside the component are searched first. If none matches, the component's host element is used when it matches, e.g. one with `tabindex` and a `blur` host listener. Select it by a class or attribute it sets on itself: by default `TestBed` renders that element as a `div`, so its tag name may not match.
+The suite dispatches `blur` on the first element inside the component that matches this selector.
 
 Example:
 
@@ -198,12 +196,14 @@ internalValueChangeSetter: (fixture, value) => {
 };
 ```
 
-#### additionalSetup?: (fixture: ComponentFixture<H>, done: () => void) => void | Promise<void>
+#### additionalSetup?: (fixture: ComponentFixture<H>, done: () => void) => void
 
 Gives an ability to add any additional logic for the setup process.
 It is called before each test, before the suite's first `fixture.detectChanges()`.
 
-Either declare `done` and call it when the setup is finished, or return a Promise. A setup without `done` that returns nothing is treated as synchronous. A thrown error, a rejected Promise or `done(error)` fails the test.
+Either declare `done` and call it when the setup is finished, or return a Promise. A setup without `done` that returns nothing is treated as synchronous. A setup that declares `done` and returns a Promise finishes when both are done.
+
+A thrown error or a rejected Promise fails the test, also after `done()` was called.
 
 #### customDelay?: number
 

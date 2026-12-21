@@ -72,7 +72,19 @@ export function runValueAccessorTests<T extends ControlValueAccessor, H = T>(con
         });
 
         if (typeof config.additionalSetup === 'function') {
-            beforeEach(() => runAdditionalSetup(config.additionalSetup!, fixture));
+            let lateSetupError: Error | undefined;
+            beforeEach(() =>
+                runAdditionalSetup(config, fixture, (error) => {
+                    lateSetupError ??= error;
+                })
+            );
+            afterEach(() => {
+                const error = lateSetupError;
+                lateSetupError = undefined;
+                if (error) {
+                    throw error;
+                }
+            });
         }
 
         beforeEach(async () => {
@@ -86,15 +98,6 @@ export function runValueAccessorTests<T extends ControlValueAccessor, H = T>(con
             if (!componentInstance) {
                 throw new Error(`Could not resolve component instance${config.hostTemplate && ' from "hostTemplate"'}`);
             }
-        });
-
-        beforeEach(() => {
-            testRunnerResolver.expectToEqualWithContext(
-                getValuesFn(),
-                getValuesFn(),
-                '"getValues()" must return equal values on every call: ' +
-                    'the suite calls it for every use, to compare against a fresh copy.'
-            );
         });
 
         beforeEach(() => {
@@ -132,16 +135,6 @@ export function runValueAccessorTests<T extends ControlValueAccessor, H = T>(con
             componentInstance.registerOnTouched(onTouchedSpy);
             componentInstance.writeValue(getValuesFn()[0]);
             fixture.detectChanges();
-        }
-
-        function findNativeControl(selector: string): EventTarget | undefined {
-            const inner: EventTarget | undefined = fixture.debugElement.query(By.css(selector))?.nativeElement;
-            if (inner) {
-                return inner;
-            }
-            // the control may be the component's host element, e.g. with tabindex and a "blur" host listener
-            const root: Element = fixture.debugElement.nativeElement;
-            return root.matches(selector) ? root : undefined;
         }
 
         function expectComponentValueToEqual(expected: any, context?: string): void {
@@ -225,7 +218,7 @@ export function runValueAccessorTests<T extends ControlValueAccessor, H = T>(con
                 const context =
                     'Component\'s value after calling "control.reset()" didn\'t meet the expectations.\n' +
                     'If component is expected to get specific value, when nullish one is applied, provide it as "resetCustomValue" in test config.';
-                expectComponentValueToEqual(config.resetCustomValue?.value ?? null, context);
+                expectComponentValueToEqual(config.resetCustomValue ? config.resetCustomValue.value : null, context);
             }));
         }
 
@@ -276,7 +269,9 @@ export function runValueAccessorTests<T extends ControlValueAccessor, H = T>(con
             it('should emit onTouched event, when "blur" event has been dispatched', fakeAsync(() => {
                 setupPlainValues();
                 // "validateConfig" ensures the selector is set when "supportsOnBlur" is
-                const nativeControl = findNativeControl(config.nativeControlSelector!);
+                const nativeControl: EventTarget | undefined = fixture.debugElement.query(
+                    By.css(config.nativeControlSelector!)
+                )?.nativeElement;
                 if (!nativeControl) {
                     throw new Error(
                         `Could not find control by provided nativeControlSelector: "${config.nativeControlSelector}"`
@@ -291,10 +286,6 @@ export function runValueAccessorTests<T extends ControlValueAccessor, H = T>(con
 
                 const blurEvent = new Event('blur');
                 nativeControl.dispatchEvent(blurEvent);
-                if (testRunnerResolver.getCallCount(onTouchedSpy) === 0) {
-                    // composite controls often listen to "focusout", which bubbles, instead of "blur"
-                    nativeControl.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
-                }
                 expect(onTouchedSpy).toHaveBeenCalledTimes(1);
             }));
         }
@@ -346,21 +337,82 @@ function tryGetName(config: CVATestConfig<any>): string {
     return config.component?.name || 'Unnamed CVA';
 }
 
-/** Waits for "done" if the setup declares it, otherwise for the Promise it returns, if any. */
-function runAdditionalSetup<H>(
-    setup: NonNullable<CVATestConfig<any, H>['additionalSetup']>,
-    fixture: ComponentFixture<H>
+/**
+ * Settles once "done" is called (if the setup declares it), and the setup has returned and its Promise (if any) resolved.
+ * Errors reported after that cannot fail the hook any more, so they go to "onLateError".
+ */
+function runAdditionalSetup<T extends ControlValueAccessor, H>(
+    config: CVATestConfig<T, H>,
+    fixture: ComponentFixture<H>,
+    onLateError: (error: Error) => void
 ): Promise<void> {
+    const setup = config.additionalSetup!;
     return new Promise<void>((resolve, reject) => {
-        const done = Object.assign((error?: unknown) => (error ? reject(error) : resolve()), { fail: reject });
-        const result: unknown = setup(fixture, done);
+        let finished = false;
+        let doneCalled = setup.length < 2;
+        let returned = false;
+        const fail = (error: Error) => {
+            if (finished) {
+                onLateError(error);
+                return;
+            }
+            finished = true;
+            reject(error);
+        };
+        const resolveIfComplete = () => {
+            if (!finished && doneCalled && returned) {
+                finished = true;
+                resolve();
+            }
+        };
+        // Same contract as the runners' own "done": a truthy argument or "done.fail" is an error.
+        const done = Object.assign(
+            (error?: unknown) => {
+                if (error) {
+                    fail(toSetupError(error));
+                } else if (doneCalled && setup.length >= 2) {
+                    fail(new Error('"additionalSetup" called "done" more than once.'));
+                } else {
+                    doneCalled = true;
+                    resolveIfComplete();
+                }
+            },
+            { fail: (error?: unknown) => fail(toSetupError(error ?? '"done.fail()" was called without an error')) }
+        );
+        const markReturned = () => {
+            returned = true;
+            resolveIfComplete();
+        };
+        let result: unknown;
+        try {
+            result = setup.call(config, fixture, done);
+        } catch (error) {
+            fail(toSetupError(error));
+            return;
+        }
         if (isPromiseLike(result)) {
-            // a rejection fails the setup, also when it declares "done"
-            result.then(setup.length < 2 ? () => resolve() : undefined, reject);
-        } else if (setup.length < 2) {
-            resolve();
+            result.then(markReturned, (error: unknown) => fail(toSetupError(error)));
+        } else {
+            markReturned();
         }
     });
+}
+
+// Jasmine fails to report a hook rejected with something other than an Error, and hangs until its timeout.
+function toSetupError(error: unknown): Error {
+    if (error instanceof Error) {
+        return error;
+    }
+    const description = typeof error === 'string' ? error : safeStringify(error);
+    return new Error(`"additionalSetup" failed: ${description}`);
+}
+
+function safeStringify(value: unknown): string {
+    try {
+        return JSON.stringify(value) ?? String(value);
+    } catch {
+        return String(value);
+    }
 }
 
 function isPromiseLike(value: unknown): value is PromiseLike<unknown> {

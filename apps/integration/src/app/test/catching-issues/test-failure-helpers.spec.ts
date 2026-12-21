@@ -6,9 +6,11 @@ describe('checkCVATestStepToFail', () => {
     // Assertions register through the original "it", so a leaked replacement cannot intercept and invert them.
     const originalIt = it;
     const originalBeforeEach = beforeEach;
+    const originalAfterEach = afterEach;
 
     let itDuringZeroTests: unknown;
     let beforeEachDuringZeroTests: unknown;
+    let afterEachDuringZeroTests: unknown;
     let zeroTestsError: unknown;
     try {
         checkCVATestStepToFail(
@@ -20,6 +22,7 @@ describe('checkCVATestStepToFail', () => {
             () => {
                 itDuringZeroTests = it;
                 beforeEachDuringZeroTests = beforeEach;
+                afterEachDuringZeroTests = afterEach;
             }
         );
     } catch (error) {
@@ -27,9 +30,11 @@ describe('checkCVATestStepToFail', () => {
     }
     const itAfterZeroTests = it;
     const beforeEachAfterZeroTests = beforeEach;
+    const afterEachAfterZeroTests = afterEach;
 
     let itDuringRegistrationError: unknown;
     let beforeEachDuringRegistrationError: unknown;
+    let afterEachDuringRegistrationError: unknown;
     let registrationError: unknown;
     try {
         checkCVATestStepToFail(
@@ -40,6 +45,7 @@ describe('checkCVATestStepToFail', () => {
             () => {
                 itDuringRegistrationError = it;
                 beforeEachDuringRegistrationError = beforeEach;
+                afterEachDuringRegistrationError = afterEach;
                 throw new Error('registration failed');
             }
         );
@@ -48,24 +54,30 @@ describe('checkCVATestStepToFail', () => {
     }
     const itAfterRegistrationError = it;
     const beforeEachAfterRegistrationError = beforeEach;
+    const afterEachAfterRegistrationError = afterEach;
 
     // Keeps a leak from reaching other specs, which share the global in Karma.
     it = originalIt;
     beforeEach = originalBeforeEach;
+    afterEach = originalAfterEach;
 
-    originalIt('reports a step that registers no test, and restores "it" and "beforeEach"', () => {
+    originalIt('reports a step that registers no test, and restores the globals', () => {
         expect(itDuringZeroTests).not.toBe(originalIt);
         expect(String(zeroTestsError)).toMatch(/to register one test, but it registered 0/);
         expect(itAfterZeroTests).toBe(originalIt);
         expect(beforeEachDuringZeroTests).not.toBe(originalBeforeEach);
         expect(beforeEachAfterZeroTests).toBe(originalBeforeEach);
+        expect(afterEachDuringZeroTests).not.toBe(originalAfterEach);
+        expect(afterEachAfterZeroTests).toBe(originalAfterEach);
     });
 
-    originalIt('restores "it" and "beforeEach" when registering the test throws', () => {
+    originalIt('restores the globals when registering the test throws', () => {
         expect(itDuringRegistrationError).not.toBe(originalIt);
         expect(String(registrationError)).toMatch(/registration failed/);
         expect(itAfterRegistrationError).toBe(originalIt);
         expect(beforeEachDuringRegistrationError).not.toBe(originalBeforeEach);
         expect(beforeEachAfterRegistrationError).toBe(originalBeforeEach);
+        expect(afterEachDuringRegistrationError).not.toBe(originalAfterEach);
+        expect(afterEachAfterRegistrationError).toBe(originalAfterEach);
     });
 });

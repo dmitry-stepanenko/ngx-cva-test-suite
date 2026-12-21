@@ -56,9 +56,7 @@ export interface CVATestConfig<T extends ControlValueAccessor, H = T> {
     supportsOnBlur: boolean;
     /**
      * CSS selector for the element, that should dispatch `blur` event. Required and used only if `supportsOnBlur` is set to true.
-     * The suite dispatches `blur` on the matching element, and a bubbling `focusout` if `blur` does not call `onTouched`.
-     * Elements inside the component are searched first. If none matches, the component's host element is used when it matches:
-     * select it by a class or attribute, as by default `TestBed` renders it as a `div`.
+     * The suite dispatches `blur` on the first element inside the component that matches it.
      *
      * @example
      * ```html
@@ -99,7 +97,8 @@ export interface CVATestConfig<T extends ControlValueAccessor, H = T> {
      * It is called before each test, before the suite's first `fixture.detectChanges()`.
      *
      * Either declare `done` and call it when the setup is finished, or return a Promise. A setup without `done`
-     * that returns nothing is treated as synchronous. A thrown error, a rejected Promise or `done(error)` fails the test.
+     * that returns nothing is treated as synchronous. A setup that declares `done` and returns a Promise finishes when both are done.
+     * A thrown error or a rejected Promise fails the test, also after `done()` was called.
      */
     additionalSetup?: (fixture: ComponentFixture<H>, done: () => void) => void;
     /**

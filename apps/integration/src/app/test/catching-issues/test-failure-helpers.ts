@@ -40,50 +40,83 @@ export const checkCVATestStepToFail = (
 ): void => {
     const itRef = it;
     const beforeEachRef = beforeEach;
+    const afterEachRef = afterEach;
     let registered = 0;
-    // A failing setup hook fails the test before its body runs, so the hook's error counts as the test's.
-    let setupFailed = false;
-    let setupError: unknown;
-    // @ts-expect-error replaces the global "beforeEach" while the suite registers its hooks
-    beforeEach = (hook: Hook, timeout?: number) =>
-        beforeEachRef(async () => {
-            if (setupFailed) {
-                // later hooks would only fail on the broken setup
-                return;
-            }
-            try {
-                await runHook(hook);
-            } catch (e) {
-                setupFailed = true;
-                setupError = e;
-            }
-        }, timeout);
-    // @ts-expect-error replaces the global "it" while the suite registers its test
-    it = (name: string, callback: () => unknown, timeout?: number) => {
-        registered++;
-        const expectFailure = async () => {
-            let failed = setupFailed;
-            let error = setupError;
-            if (!failed) {
-                try {
-                    await callback();
-                } catch (e) {
-                    failed = true;
-                    error = e;
-                }
-            }
-            if (!failed) {
-                throw new Error(`Expected "${name}" to fail, but it passed`);
-            }
-            expect(errorMessage(error)).toMatch(expectedError);
-        };
-        return itRef(name, expectFailure, timeout);
+    let testName = '';
+    // The first error of the test, from its setup hooks, its body or its teardown hooks.
+    let failure: { error: unknown } | undefined;
+    const record = (error: unknown) => {
+        failure ??= { error };
     };
-    try {
-        runTests({ ...getValueAccessorTestsConfig(component, step), ...configOverrides });
-    } finally {
-        it = itRef;
-        beforeEach = beforeEachRef;
+    let registrationFailure: { error: unknown } | undefined;
+
+    describe(`${CVATestSteps[step]} expected to fail`, () => {
+        // @ts-expect-error replaces the global "beforeEach" while the suite registers its hooks
+        beforeEach = (hook: Hook, timeout?: number) =>
+            beforeEachRef(async () => {
+                if (failure) {
+                    // later hooks would only fail on the broken setup
+                    return;
+                }
+                try {
+                    await runHook(hook);
+                } catch (e) {
+                    record(e);
+                }
+            }, timeout);
+        // @ts-expect-error replaces the global "afterEach" while the suite registers its hooks
+        afterEach = (hook: Hook, timeout?: number) =>
+            afterEachRef(async () => {
+                try {
+                    await runHook(hook);
+                } catch (e) {
+                    record(e);
+                }
+            }, timeout);
+        // @ts-expect-error replaces the global "it" while the suite registers its test
+        it = (name: string, callback: () => unknown, timeout?: number) => {
+            registered++;
+            testName = name;
+            return itRef(
+                name,
+                async () => {
+                    if (failure) {
+                        return;
+                    }
+                    try {
+                        await callback();
+                    } catch (e) {
+                        record(e);
+                    }
+                },
+                timeout
+            );
+        };
+        try {
+            runTests({ ...getValueAccessorTestsConfig(component, step), ...configOverrides });
+        } catch (error) {
+            // rethrown after this block, so the runner does not stay inside an unfinished describe
+            registrationFailure = { error };
+        } finally {
+            it = itRef;
+            beforeEach = beforeEachRef;
+            afterEach = afterEachRef;
+        }
+        if (registered === 1) {
+            // In this outer block, so it runs after the suite's own afterEach hooks.
+            afterEachRef(() => {
+                const recorded = failure;
+                failure = undefined;
+                if (!recorded) {
+                    throw new Error(`Expected "${testName}" to fail, but it passed`);
+                }
+                expect(errorMessage(recorded.error)).toMatch(expectedError);
+            });
+        }
+    });
+
+    if (registrationFailure) {
+        throw registrationFailure.error;
     }
     if (registered !== 1) {
         throw new Error(`Expected step ${CVATestSteps[step]} to register one test, but it registered ${registered}`);
