@@ -1,6 +1,21 @@
 import { Type } from '@angular/core';
 import { CVATestConfig, CVATestSteps, runValueAccessorTests } from 'ngx-cva-test-suite';
 
+/** A spy that should not have been called was called. */
+export const UNEXPECTED_CALLS = /Expected number of calls: 0\s+Received number of calls: [1-9]/;
+/** A spy that should have been called once was not called. */
+export const MISSING_CALL = /Expected number of calls: 1\s+Received number of calls: 0/;
+/** The component's value differs from the expected one. */
+export const WRONG_VALUE = /\.toEqual\(/;
+/** "onChange" was not called with the expected value. */
+export const WRONG_CALL_ARGS = /\.toHaveBeenNthCalledWith\(/;
+/** fakeAsync ended with timers the component left behind. */
+export const PENDING_TIMERS = /timer\(s\) still in the queue/;
+
+// Jest colours matcher messages in some terminals.
+// eslint-disable-next-line no-control-regex
+const ANSI_ESCAPES = /\u001b\[[0-9;]*m/g;
+
 const getValueAccessorTestsConfig = (component: Type<any>, step: CVATestSteps): CVATestConfig<any> => ({
     component,
     testModuleMetadata: {
@@ -12,39 +27,47 @@ const getValueAccessorTestsConfig = (component: Type<any>, step: CVATestSteps): 
     includeSteps: [step],
 });
 
+/**
+ * Registers the suite's test for one step and passes only if that test fails with the expected error.
+ * Jest only: a failed Jasmine expectation is recorded on the spec instead of thrown, so it cannot be caught here.
+ */
 export const checkCVATestStepToFail = (
     component: Type<any>,
     step: CVATestSteps,
-    configOverrides: Partial<CVATestConfig<any>>
+    configOverrides: Partial<CVATestConfig<any>>,
+    expectedError: RegExp,
+    runTests: typeof runValueAccessorTests = runValueAccessorTests
 ): void => {
     const itRef = it;
-    // @ts-expect-error asdfdas
-    it = function (name, callback) {
-        it = itRef;
-        let failed = false;
-        const wrappedCallback = function () {
+    let registered = 0;
+    // @ts-expect-error replaces the global "it" while the suite registers its test
+    it = (name: string, callback: () => unknown, timeout?: number) => {
+        registered++;
+        const expectFailure = async () => {
+            let error: unknown;
             try {
-                // @ts-expect-error omitting irrelevant errors
-                // eslint-disable-next-line prefer-rest-params
-                callback?.apply(this, arguments);
-            } catch (error: any) {
-                console.log('Test failed as expected', error.toString());
-                failed = true;
-                // const expression = /(\\x9B|\\x1B\[)[0-?]*[ -/]*[@-~]/g;
-                // console.log(error.message.replace(expression, ''));
-                // console.log({
-                //     string: (error as any).toString(),
-                //     r: (error as any).toString().replace(expression, ''),
-                //     // btoa: btoa((error as any).toString()),
-                //     parsed: atob(btoa((error as any).toString())).replace(expression, ''),
-                // });
+                await callback();
+            } catch (e) {
+                error = e;
             }
-            expect(failed).toBe(true);
+            if (error === undefined) {
+                throw new Error(`Expected "${name}" to fail, but it passed`);
+            }
+            expect(errorMessage(error)).toMatch(expectedError);
         };
-        // @ts-expect-error suppress an error with "this"
-        // eslint-disable-next-line prefer-rest-params
-        itRef.call(this, name, wrappedCallback);
+        return itRef(name, expectFailure, timeout);
     };
-    const config = getValueAccessorTestsConfig(component, step);
-    runValueAccessorTests({ ...config, ...configOverrides });
+    try {
+        runTests({ ...getValueAccessorTestsConfig(component, step), ...configOverrides });
+    } finally {
+        it = itRef;
+    }
+    if (registered !== 1) {
+        throw new Error(`Expected step ${CVATestSteps[step]} to register one test, but it registered ${registered}`);
+    }
 };
+
+function errorMessage(error: unknown): string {
+    const message = error instanceof Error ? error.message : String(error);
+    return message.replace(ANSI_ESCAPES, '');
+}

@@ -1,8 +1,15 @@
-/* eslint-disable prefer-rest-params */
-import { ChangeDetectionStrategy, Component } from '@angular/core';
-import { CVATestSteps } from 'ngx-cva-test-suite';
+import { ChangeDetectionStrategy, Component, Type } from '@angular/core';
+import { CVATestConfig, CVATestSteps, runValueAccessorTests } from 'ngx-cva-test-suite';
 import { CounterControlComponent } from './../../controls/counter/counter.component';
-import { checkCVATestStepToFail } from './test-failure-helpers';
+import { mockConfig, mockMetadata, MockValueAccessorComponent } from '../support/mock-value-accessor';
+import {
+    checkCVATestStepToFail,
+    MISSING_CALL,
+    PENDING_TIMERS,
+    UNEXPECTED_CALLS,
+    WRONG_CALL_ARGS,
+    WRONG_VALUE,
+} from './test-failure-helpers';
 
 const counterMetadata = {
     selector: 'lib-counter',
@@ -38,15 +45,167 @@ class CounterMock3Component extends CounterControlComponent {
     }
 }
 
+@Component(mockMetadata(() => IgnoresWrittenValueComponent))
+class IgnoresWrittenValueComponent extends MockValueAccessorComponent {
+    writeValue() {
+        // the value never reaches the component
+    }
+}
+
+@Component(mockMetadata(() => ChangesOnRegisterComponent))
+class ChangesOnRegisterComponent extends MockValueAccessorComponent {
+    registerOnChange(fn: (value: unknown) => void) {
+        super.registerOnChange(fn);
+        fn(this.value);
+    }
+}
+
+@Component(mockMetadata(() => TouchesOnWriteComponent))
+class TouchesOnWriteComponent extends MockValueAccessorComponent {
+    writeValue(value: unknown) {
+        super.writeValue(value);
+        this.onTouched();
+    }
+}
+
+@Component(mockMetadata(() => LateChangeOnWriteComponent))
+class LateChangeOnWriteComponent extends MockValueAccessorComponent {
+    writeValue(value: unknown) {
+        super.writeValue(value);
+        setTimeout(() => this.onChange(value), 500);
+    }
+}
+
+@Component(mockMetadata(() => IgnoresNullComponent))
+class IgnoresNullComponent extends MockValueAccessorComponent {
+    writeValue(value: unknown) {
+        if (value !== null) {
+            super.writeValue(value);
+        }
+    }
+}
+
+@Component(mockMetadata(() => ChangesOnResetComponent))
+class ChangesOnResetComponent extends MockValueAccessorComponent {
+    writeValue(value: unknown) {
+        super.writeValue(value);
+        if (value === null) {
+            this.onChange(value);
+        }
+    }
+}
+
+@Component(mockMetadata(() => ChangesOnDisableComponent))
+class ChangesOnDisableComponent extends MockValueAccessorComponent {
+    setDisabledState(isDisabled: boolean) {
+        super.setDisabledState(isDisabled);
+        this.onChange(this.value);
+    }
+}
+
+@Component(mockMetadata(() => TouchesOnDisableComponent))
+class TouchesOnDisableComponent extends MockValueAccessorComponent {
+    setDisabledState(isDisabled: boolean) {
+        super.setDisabledState(isDisabled);
+        this.onTouched();
+    }
+}
+
+@Component(mockMetadata(() => IgnoresWriteWhileDisabledComponent))
+class IgnoresWriteWhileDisabledComponent extends MockValueAccessorComponent {
+    writeValue(value: unknown) {
+        if (!this.disabled) {
+            super.writeValue(value);
+        }
+    }
+}
+
+@Component(mockMetadata(() => SilentInternalChangeComponent))
+class SilentInternalChangeComponent extends MockValueAccessorComponent {
+    setValueInternally(value: unknown) {
+        this.value = value;
+    }
+}
+
+@Component(mockMetadata(() => StaleInternalChangeComponent))
+class StaleInternalChangeComponent extends MockValueAccessorComponent {
+    setValueInternally(value: unknown) {
+        this.onChange(this.value);
+        this.value = value;
+    }
+}
+
+@Component(mockMetadata(() => UnappliedInternalChangeComponent))
+class UnappliedInternalChangeComponent extends MockValueAccessorComponent {
+    setValueInternally(value: unknown) {
+        this.onChange(value);
+    }
+}
+
+@Component(mockMetadata(() => TouchesOnInternalChangeComponent))
+class TouchesOnInternalChangeComponent extends MockValueAccessorComponent {
+    setValueInternally(value: unknown) {
+        super.setValueInternally(value);
+        this.onTouched();
+    }
+}
+
+@Component(mockMetadata(() => NoTouchOnBlurComponent, `<input class="native" />`))
+class NoTouchOnBlurComponent extends MockValueAccessorComponent {}
+
+@Component(
+    mockMetadata(() => TouchOnFocusComponent, `<input class="native" (focus)="onTouched()" (blur)="onTouched()" />`)
+)
+class TouchOnFocusComponent extends MockValueAccessorComponent {}
+
+interface ExpectedFailure {
+    component: Type<MockValueAccessorComponent>;
+    step: CVATestSteps;
+    error: RegExp;
+    overrides?: Partial<CVATestConfig<MockValueAccessorComponent>>;
+}
+
+const expectedFailures: ExpectedFailure[] = [
+    { component: IgnoresWrittenValueComponent, step: CVATestSteps.InitializationIsDoneProperly, error: WRONG_VALUE },
+    { component: ChangesOnRegisterComponent, step: CVATestSteps.InitializationIsDoneProperly, error: UNEXPECTED_CALLS },
+    { component: IgnoresWrittenValueComponent, step: CVATestSteps.ValueSetExternally, error: WRONG_VALUE },
+    { component: TouchesOnWriteComponent, step: CVATestSteps.ValueSetExternally, error: UNEXPECTED_CALLS },
+    { component: LateChangeOnWriteComponent, step: CVATestSteps.ValueSetExternally, error: PENDING_TIMERS },
+    { component: IgnoresNullComponent, step: CVATestSteps.ResetHandledProperly, error: WRONG_VALUE },
+    { component: ChangesOnResetComponent, step: CVATestSteps.ResetHandledProperly, error: UNEXPECTED_CALLS },
+    { component: ChangesOnDisableComponent, step: CVATestSteps.SettingDisabledState, error: UNEXPECTED_CALLS },
+    { component: TouchesOnDisableComponent, step: CVATestSteps.SettingDisabledState, error: UNEXPECTED_CALLS },
+    { component: IgnoresWriteWhileDisabledComponent, step: CVATestSteps.SettingDisabledState, error: WRONG_VALUE },
+    { component: SilentInternalChangeComponent, step: CVATestSteps.ValueChangedInternally, error: WRONG_CALL_ARGS },
+    { component: StaleInternalChangeComponent, step: CVATestSteps.ValueChangedInternally, error: WRONG_CALL_ARGS },
+    { component: UnappliedInternalChangeComponent, step: CVATestSteps.ValueChangedInternally, error: WRONG_VALUE },
+    { component: TouchesOnInternalChangeComponent, step: CVATestSteps.ValueChangedInternally, error: UNEXPECTED_CALLS },
+    {
+        // without blur support, an internal change must also call "onTouched"
+        component: MockValueAccessorComponent,
+        step: CVATestSteps.ValueChangedInternally,
+        error: MISSING_CALL,
+        overrides: { name: 'MockValueAccessorComponent without blur support', supportsOnBlur: false },
+    },
+    { component: NoTouchOnBlurComponent, step: CVATestSteps.OnBlurSupport, error: MISSING_CALL },
+    { component: TouchOnFocusComponent, step: CVATestSteps.OnBlurSupport, error: UNEXPECTED_CALLS },
+];
+
 describe('Catching issues', () => {
+    // Every expected failure below uses a variant of this mock, so the mock itself must pass.
+    runValueAccessorTests(mockConfig(MockValueAccessorComponent));
+
     if (typeof jasmine !== 'undefined') {
-        // run these tests only in jest
-        it('empty test', () => {
-            expect(true).toBe(true);
-        });
-    } else {
-        checkCVATestStepToFail(CounterMock1Component, CVATestSteps.ValueSetExternally, { getValues: () => [0, 1, 2] });
-        checkCVATestStepToFail(CounterMock2Component, CVATestSteps.ValueSetExternally, { getValues: () => [0, 1, 2] });
-        checkCVATestStepToFail(CounterMock3Component, CVATestSteps.ValueSetExternally, { getValues: () => [0, 1, 2] });
+        // Expected failures can only be checked in Jest, see "checkCVATestStepToFail".
+        return;
+    }
+
+    const counterOverrides = { getValues: () => [0, 1, 2] as [number, number, number] };
+    checkCVATestStepToFail(CounterMock1Component, CVATestSteps.ValueSetExternally, counterOverrides, UNEXPECTED_CALLS);
+    checkCVATestStepToFail(CounterMock2Component, CVATestSteps.ValueSetExternally, counterOverrides, UNEXPECTED_CALLS);
+    checkCVATestStepToFail(CounterMock3Component, CVATestSteps.ValueSetExternally, counterOverrides, UNEXPECTED_CALLS);
+
+    for (const { component, step, error, overrides } of expectedFailures) {
+        checkCVATestStepToFail(component, step, { ...mockConfig(component), ...overrides }, error);
     }
 });
