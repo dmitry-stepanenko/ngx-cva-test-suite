@@ -1,4 +1,5 @@
 import { Component } from '@angular/core';
+import { ControlValueAccessor } from '@angular/forms';
 import { CVATestSteps, runValueAccessorTests } from 'ngx-cva-test-suite';
 import { mockConfig, mockMetadata, MockValueAccessorComponent } from '../support/mock-value-accessor';
 
@@ -56,6 +57,35 @@ runValueAccessorTests(
     mockConfig(ChangesOnDisableComponent, { name: 'disabledStateNotSupported', disabledStateNotSupported: true })
 );
 
+/** Implements ControlValueAccessor without the optional "setDisabledState()". */
+@Component({ selector: 'lib-no-disabled-state', template: '' })
+class NoDisabledStateComponent implements ControlValueAccessor {
+    value: unknown = null;
+
+    registerOnChange(): void {
+        // never changes internally
+    }
+
+    registerOnTouched(): void {
+        // never touched
+    }
+
+    writeValue(value: unknown): void {
+        this.value = value;
+    }
+}
+
+// Typed without casts: the config accepts a component that cannot be disabled.
+runValueAccessorTests({
+    name: 'disabledStateNotSupported without "setDisabledState()"',
+    component: NoDisabledStateComponent,
+    testModuleMetadata: { declarations: [NoDisabledStateComponent] },
+    supportsOnBlur: false,
+    internalValueChangeSetter: null,
+    getComponentValue: (fixture) => fixture.componentInstance.value,
+    disabledStateNotSupported: true,
+});
+
 describe('config validation', () => {
     it('requires "nativeControlSelector" when "supportsOnBlur" is set', () => {
         const config = mockConfig(MockValueAccessorComponent, { nativeControlSelector: undefined });
@@ -68,5 +98,13 @@ describe('config validation', () => {
             excludeSteps: [CVATestSteps.OnBlurSupport],
         });
         expect(() => runValueAccessorTests(config)).toThrowError(/includeSteps/);
+    });
+
+    it('rejects a config that leaves no step to test', () => {
+        const config = mockConfig(MockValueAccessorComponent, {
+            includeSteps: [CVATestSteps.ValueChangedInternally],
+            internalValueChangeSetter: null,
+        });
+        expect(() => runValueAccessorTests(config)).toThrowError(/No step left to test/);
     });
 });

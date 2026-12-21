@@ -15,7 +15,8 @@ export enum CVATestSteps {
     OnBlurSupport,
 }
 
-export interface CVATestConfig<T extends CVAComponentType, H = T> {
+// Not CVAComponentType: "setDisabledState()" is optional, see "disabledStateNotSupported".
+export interface CVATestConfig<T extends ControlValueAccessor, H = T> {
     /** All the metadata required for this test to run. Under the hood calls `TestBed.configureTestingModule` with provided config */
     testModuleMetadata: TestModuleMetadata;
     /**

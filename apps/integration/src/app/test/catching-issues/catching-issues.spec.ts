@@ -158,6 +158,22 @@ class NoTouchOnBlurComponent extends MockValueAccessorComponent {}
 )
 class TouchOnFocusComponent extends MockValueAccessorComponent {}
 
+@Component(mockMetadata(() => NoSetDisabledStateComponent))
+class NoSetDisabledStateComponent extends MockValueAccessorComponent {
+    constructor() {
+        super();
+        (this as any).setDisabledState = undefined;
+    }
+}
+
+@Component(mockMetadata(() => NoRegisterOnTouchedComponent))
+class NoRegisterOnTouchedComponent extends MockValueAccessorComponent {
+    constructor() {
+        super();
+        (this as any).registerOnTouched = undefined;
+    }
+}
+
 interface ExpectedFailure {
     component: Type<MockValueAccessorComponent>;
     step: CVATestSteps;
@@ -166,6 +182,22 @@ interface ExpectedFailure {
 }
 
 const expectedFailures: ExpectedFailure[] = [
+    {
+        component: NoSetDisabledStateComponent,
+        step: CVATestSteps.MethodsAreDefined,
+        error: /does not implement "setDisabledState\(\)"\. If the component cannot be disabled/,
+    },
+    {
+        component: NoRegisterOnTouchedComponent,
+        step: CVATestSteps.MethodsAreDefined,
+        error: /does not implement "registerOnTouched\(\)"\.$/,
+    },
+    // other steps report the missing method the same way, instead of failing on a spy or a call
+    {
+        component: NoSetDisabledStateComponent,
+        step: CVATestSteps.InitializationIsDoneProperly,
+        error: /does not implement "setDisabledState\(\)"/,
+    },
     { component: IgnoresWrittenValueComponent, step: CVATestSteps.InitializationIsDoneProperly, error: WRONG_VALUE },
     { component: ChangesOnRegisterComponent, step: CVATestSteps.InitializationIsDoneProperly, error: UNEXPECTED_CALLS },
     { component: IgnoresWrittenValueComponent, step: CVATestSteps.ValueSetExternally, error: WRONG_VALUE },
@@ -189,6 +221,12 @@ const expectedFailures: ExpectedFailure[] = [
     },
     { component: NoTouchOnBlurComponent, step: CVATestSteps.OnBlurSupport, error: MISSING_CALL },
     { component: TouchOnFocusComponent, step: CVATestSteps.OnBlurSupport, error: UNEXPECTED_CALLS },
+    {
+        component: MockValueAccessorComponent,
+        step: CVATestSteps.OnBlurSupport,
+        error: /Could not find control by provided nativeControlSelector: "input\.missing"/,
+        overrides: { name: 'MockValueAccessorComponent with a wrong selector', nativeControlSelector: 'input.missing' },
+    },
 ];
 
 describe('Catching issues', () => {
