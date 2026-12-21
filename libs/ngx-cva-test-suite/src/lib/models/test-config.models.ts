@@ -17,7 +17,10 @@ export enum CVATestSteps {
 
 // Not CVAComponentType: "setDisabledState()" is optional, see "disabledStateNotSupported".
 export interface CVATestConfig<T extends ControlValueAccessor, H = T> {
-    /** All the metadata required for this test to run. Under the hood calls `TestBed.configureTestingModule` with provided config */
+    /**
+     * All the metadata required for this test to run. Under the hood calls `TestBed.configureTestingModule` with provided config.
+     * Standalone components go into `imports`, not `declarations`.
+     */
     testModuleMetadata: TestModuleMetadata;
     /**
      * Is used in a root `describe` statement of the test suite.
@@ -44,16 +47,18 @@ export interface CVATestConfig<T extends ControlValueAccessor, H = T> {
      */
     getComponentValue: ((fixture: ComponentFixture<H>) => any) | null;
     /**
-     * This is related to the ability to track blur events in order to set `emitOn: 'blur'` when used in reactive form.
+     * This is related to the ability to track blur events in order to set `updateOn: 'blur'` when used in reactive form.
      *
      * If set to true, component will be tested to not call `onTouched` event when value changed.
      * Instead of this, it will be expected to trigger this function
-     * by html blur event using native control (see `nativeControlSelector`in this config).
+     * by html blur event using native control (see `nativeControlSelector` in this config).
      */
     supportsOnBlur: boolean;
     /**
      * CSS selector for the element, that should dispatch `blur` event. Required and used only if `supportsOnBlur` is set to true.
-     * Provided selected will be used to programmatically dispatch `blur` event.
+     * The suite dispatches `blur` on the matching element, and a bubbling `focusout` if `blur` does not call `onTouched`.
+     * Elements inside the component are searched first. If none matches, the component's host element is used when it matches:
+     * select it by a class or attribute, as by default `TestBed` renders it as a `div`.
      *
      * @example
      * ```html
@@ -75,7 +80,7 @@ export interface CVATestConfig<T extends ControlValueAccessor, H = T> {
      *
      * @example
      * ```html
-     * <input (input)="onSearchChange($event.target.value) />
+     * <input (input)="onSearchChange($event.target.value)" />
      * ```
      * for html above provide:
      *
@@ -84,22 +89,32 @@ export interface CVATestConfig<T extends ControlValueAccessor, H = T> {
      *   fixture.componentInstance.onSearchChange(value);
      * }
      * ```
+     *
+     * It runs inside `fakeAsync`, so it may call `tick()`. After it, the suite calls `flush()` and waits `customDelay`.
+     * A returned Promise settles only through fake timers and zone microtasks, not through native `async`/`await` or real I/O.
      */ // TODO: revisit this description
     internalValueChangeSetter: ((fixture: ComponentFixture<H>, value: any) => void | Promise<void>) | null;
     /**
      * Gives an ability to add any additional logic for the setup process.
-     * It will be called before running each test.
+     * It is called before each test, before the suite's first `fixture.detectChanges()`.
      *
-     * Make sure you are calling `done` callback after setup is finished.
+     * Either declare `done` and call it when the setup is finished, or return a Promise. A setup without `done`
+     * that returns nothing is treated as synchronous. A thrown error, a rejected Promise or `done(error)` fails the test.
      */
     additionalSetup?: (fixture: ComponentFixture<H>, done: () => void) => void;
-    /** After setting the value, each test waits for the given amount of time before going further with checks. Defaults to 100ms  */
+    /**
+     * After setting the value, each test waits for the given amount of time before going further with checks. Defaults to 100ms.
+     * The wait uses `fakeAsync`'s `tick()`, so it costs no real time.
+     */
     customDelay?: number;
     /**
      * Customizer for plain values. By default will use ['a', 'b', 'c']
      *
      * This test suite applies up to 3 different values on the component. If strings are not supported in your component,
      * replace it with whatever is needed. It's recommended to __NOT__ use consecutive same values (like ~`[1, 1, 1]`~)
+     *
+     * It is called for every use, to compare against a fresh copy: this catches a component that mutates a value it was given.
+     * So it must return equal, newly created values on every call: use fixed dates, not `new Date()`.
      *
      * @example
      * ```
@@ -119,10 +134,10 @@ export interface CVATestConfig<T extends ControlValueAccessor, H = T> {
     /**
      * Set this to true, if component cannot be disabled.
      *
-     * If set to true, `ControlValueAccessor.setDisabledState()` function will not be checked for existance and correct behavior.
+     * If set to true, `ControlValueAccessor.setDisabledState()` function will not be checked for existence and correct behavior.
      */
     disabledStateNotSupported?: boolean;
-    /** Test suite will automatically detect whether it's Jest or Jasmine environment. If needed, this can be overriden */
+    /** Test suite will automatically detect whether it's Jest or Jasmine environment. If needed, this can be overridden */
     testRunnerType?: TestRunnerType;
     /** List of steps to be excluded from execution. Cannot be specified along with `includeSteps` */
     excludeSteps?: CVATestSteps[];

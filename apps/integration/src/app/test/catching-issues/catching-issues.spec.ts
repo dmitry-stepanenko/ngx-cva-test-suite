@@ -174,6 +174,17 @@ class NoRegisterOnTouchedComponent extends MockValueAccessorComponent {
     }
 }
 
+/** Sorts the array it is given in place, changing the form's own value behind its back. */
+@Component(mockMetadata(() => MutatesWrittenValueComponent))
+class MutatesWrittenValueComponent extends MockValueAccessorComponent {
+    writeValue(value: unknown) {
+        if (Array.isArray(value)) {
+            value.sort();
+        }
+        super.writeValue(value);
+    }
+}
+
 interface ExpectedFailure {
     component: Type<MockValueAccessorComponent>;
     step: CVATestSteps;
@@ -221,6 +232,83 @@ const expectedFailures: ExpectedFailure[] = [
     },
     { component: NoTouchOnBlurComponent, step: CVATestSteps.OnBlurSupport, error: MISSING_CALL },
     { component: TouchOnFocusComponent, step: CVATestSteps.OnBlurSupport, error: UNEXPECTED_CALLS },
+    {
+        component: MockValueAccessorComponent,
+        step: CVATestSteps.InitializationIsDoneProperly,
+        error: /async setup failed/,
+        overrides: {
+            name: 'MockValueAccessorComponent with a rejecting additionalSetup',
+            additionalSetup: async () => {
+                throw new Error('async setup failed');
+            },
+        },
+    },
+    {
+        component: MockValueAccessorComponent,
+        step: CVATestSteps.InitializationIsDoneProperly,
+        error: /async setup declaring done failed/,
+        overrides: {
+            name: 'MockValueAccessorComponent with a rejecting additionalSetup that declares "done"',
+            additionalSetup: async (fixture, done) => {
+                await Promise.resolve();
+                if (fixture) {
+                    throw new Error('async setup declaring done failed');
+                }
+                done();
+            },
+        },
+    },
+    {
+        component: MockValueAccessorComponent,
+        step: CVATestSteps.InitializationIsDoneProperly,
+        error: /done called with an error/,
+        overrides: {
+            name: 'MockValueAccessorComponent with an additionalSetup calling done(error)',
+            additionalSetup: (_fixture, done) => {
+                const doneWithError = done as (error?: unknown) => void;
+                setTimeout(() => doneWithError(new Error('done called with an error')));
+            },
+        },
+    },
+    {
+        component: MockValueAccessorComponent,
+        step: CVATestSteps.InitializationIsDoneProperly,
+        error: /done\.fail called/,
+        overrides: {
+            name: 'MockValueAccessorComponent with an additionalSetup calling done.fail()',
+            additionalSetup: (_fixture, done) => {
+                const doneWithFail = done as unknown as { fail: (error: unknown) => void };
+                setTimeout(() => doneWithFail.fail(new Error('done.fail called')));
+            },
+        },
+    },
+    {
+        component: MockValueAccessorComponent,
+        step: CVATestSteps.InitializationIsDoneProperly,
+        error: /"getValues\(\)" must return equal values on every call/,
+        overrides: {
+            name: 'MockValueAccessorComponent with getValues() returning new values on each call',
+            getValues: (() => {
+                let call = 0;
+                return () => {
+                    call++;
+                    return [`a${call}`, `b${call}`, `c${call}`] as [string, string, string];
+                };
+            })(),
+        },
+    },
+    {
+        component: MutatesWrittenValueComponent,
+        step: CVATestSteps.ValueSetExternally,
+        error: WRONG_VALUE,
+        overrides: {
+            getValues: () => [
+                ['b', 'a'],
+                ['d', 'c'],
+                ['f', 'e'],
+            ],
+        },
+    },
     {
         component: MockValueAccessorComponent,
         step: CVATestSteps.OnBlurSupport,

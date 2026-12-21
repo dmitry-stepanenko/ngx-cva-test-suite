@@ -39,18 +39,40 @@ export const checkCVATestStepToFail = (
     runTests: typeof runValueAccessorTests = runValueAccessorTests
 ): void => {
     const itRef = it;
+    const beforeEachRef = beforeEach;
     let registered = 0;
+    // A failing setup hook fails the test before its body runs, so the hook's error counts as the test's.
+    let setupFailed = false;
+    let setupError: unknown;
+    // @ts-expect-error replaces the global "beforeEach" while the suite registers its hooks
+    beforeEach = (hook: Hook, timeout?: number) =>
+        beforeEachRef(async () => {
+            if (setupFailed) {
+                // later hooks would only fail on the broken setup
+                return;
+            }
+            try {
+                await runHook(hook);
+            } catch (e) {
+                setupFailed = true;
+                setupError = e;
+            }
+        }, timeout);
     // @ts-expect-error replaces the global "it" while the suite registers its test
     it = (name: string, callback: () => unknown, timeout?: number) => {
         registered++;
         const expectFailure = async () => {
-            let error: unknown;
-            try {
-                await callback();
-            } catch (e) {
-                error = e;
+            let failed = setupFailed;
+            let error = setupError;
+            if (!failed) {
+                try {
+                    await callback();
+                } catch (e) {
+                    failed = true;
+                    error = e;
+                }
             }
-            if (error === undefined) {
+            if (!failed) {
                 throw new Error(`Expected "${name}" to fail, but it passed`);
             }
             expect(errorMessage(error)).toMatch(expectedError);
@@ -61,11 +83,25 @@ export const checkCVATestStepToFail = (
         runTests({ ...getValueAccessorTestsConfig(component, step), ...configOverrides });
     } finally {
         it = itRef;
+        beforeEach = beforeEachRef;
     }
     if (registered !== 1) {
         throw new Error(`Expected step ${CVATestSteps[step]} to register one test, but it registered ${registered}`);
     }
 };
+
+type Hook = (done?: DoneCallback) => unknown;
+type DoneCallback = ((error?: unknown) => void) & { fail: (error?: unknown) => void };
+
+function runHook(hook: Hook): Promise<unknown> {
+    if (hook.length === 0) {
+        return Promise.resolve(hook());
+    }
+    // e.g. waitForAsync, which reports errors through "done.fail"
+    return new Promise((resolve, reject) =>
+        hook(Object.assign((error?: unknown) => (error ? reject(error) : resolve(undefined)), { fail: reject }))
+    );
+}
 
 function errorMessage(error: unknown): string {
     const message = error instanceof Error ? error.message : String(error);

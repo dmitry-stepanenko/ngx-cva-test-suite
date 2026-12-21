@@ -14,7 +14,7 @@ import { TestRunnerResolver } from './utils/test-runner-resolver';
  * @usage
  * in your component's spec file:
  * ```typescript
- * import { runValueAccessorTests } from `ngx-cva-test-suite`;
+ * import { runValueAccessorTests } from 'ngx-cva-test-suite';
  *
  * runValueAccessorTests({
  *     component: ComboboxComponent,
@@ -72,11 +72,7 @@ export function runValueAccessorTests<T extends ControlValueAccessor, H = T>(con
         });
 
         if (typeof config.additionalSetup === 'function') {
-            beforeEach((done) => {
-                config.additionalSetup!(fixture, done);
-                // if "done" is not expected to be called in the function, call it here
-                if (config.additionalSetup!.length < 2) done();
-            });
+            beforeEach(() => runAdditionalSetup(config.additionalSetup!, fixture));
         }
 
         beforeEach(async () => {
@@ -90,6 +86,15 @@ export function runValueAccessorTests<T extends ControlValueAccessor, H = T>(con
             if (!componentInstance) {
                 throw new Error(`Could not resolve component instance${config.hostTemplate && ' from "hostTemplate"'}`);
             }
+        });
+
+        beforeEach(() => {
+            testRunnerResolver.expectToEqualWithContext(
+                getValuesFn(),
+                getValuesFn(),
+                '"getValues()" must return equal values on every call: ' +
+                    'the suite calls it for every use, to compare against a fresh copy.'
+            );
         });
 
         beforeEach(() => {
@@ -127,6 +132,16 @@ export function runValueAccessorTests<T extends ControlValueAccessor, H = T>(con
             componentInstance.registerOnTouched(onTouchedSpy);
             componentInstance.writeValue(getValuesFn()[0]);
             fixture.detectChanges();
+        }
+
+        function findNativeControl(selector: string): EventTarget | undefined {
+            const inner: EventTarget | undefined = fixture.debugElement.query(By.css(selector))?.nativeElement;
+            if (inner) {
+                return inner;
+            }
+            // the control may be the component's host element, e.g. with tabindex and a "blur" host listener
+            const root: Element = fixture.debugElement.nativeElement;
+            return root.matches(selector) ? root : undefined;
         }
 
         function expectComponentValueToEqual(expected: any, context?: string): void {
@@ -209,7 +224,7 @@ export function runValueAccessorTests<T extends ControlValueAccessor, H = T>(con
                 expect(onTouchedSpy).toHaveBeenCalledTimes(0);
                 const context =
                     'Component\'s value after calling "control.reset()" didn\'t meet the expectations.\n' +
-                    'If component is expected to get specific value, when nullish one is applied, provide is as "resetCustomValue" in test config.';
+                    'If component is expected to get specific value, when nullish one is applied, provide it as "resetCustomValue" in test config.';
                 expectComponentValueToEqual(config.resetCustomValue?.value ?? null, context);
             }));
         }
@@ -261,9 +276,7 @@ export function runValueAccessorTests<T extends ControlValueAccessor, H = T>(con
             it('should emit onTouched event, when "blur" event has been dispatched', fakeAsync(() => {
                 setupPlainValues();
                 // "validateConfig" ensures the selector is set when "supportsOnBlur" is
-                const nativeControl: EventTarget | undefined = fixture.debugElement.query(
-                    By.css(config.nativeControlSelector!)
-                )?.nativeElement;
+                const nativeControl = findNativeControl(config.nativeControlSelector!);
                 if (!nativeControl) {
                     throw new Error(
                         `Could not find control by provided nativeControlSelector: "${config.nativeControlSelector}"`
@@ -278,6 +291,10 @@ export function runValueAccessorTests<T extends ControlValueAccessor, H = T>(con
 
                 const blurEvent = new Event('blur');
                 nativeControl.dispatchEvent(blurEvent);
+                if (testRunnerResolver.getCallCount(onTouchedSpy) === 0) {
+                    // composite controls often listen to "focusout", which bubbles, instead of "blur"
+                    nativeControl.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+                }
                 expect(onTouchedSpy).toHaveBeenCalledTimes(1);
             }));
         }
@@ -321,17 +338,31 @@ function resolveSteps(config: CVATestConfig<any>): Set<CVATestSteps> {
     return steps;
 }
 
+// Uses the class name: constructing the component here would run its constructor outside TestBed.
 function tryGetName(config: CVATestConfig<any>): string {
     if (typeof config.name === 'string') {
         return config.name;
     }
-    try {
-        const name = new config.component().constructor.name;
-        if (name) {
-            return name;
+    return config.component?.name || 'Unnamed CVA';
+}
+
+/** Waits for "done" if the setup declares it, otherwise for the Promise it returns, if any. */
+function runAdditionalSetup<H>(
+    setup: NonNullable<CVATestConfig<any, H>['additionalSetup']>,
+    fixture: ComponentFixture<H>
+): Promise<void> {
+    return new Promise<void>((resolve, reject) => {
+        const done = Object.assign((error?: unknown) => (error ? reject(error) : resolve()), { fail: reject });
+        const result: unknown = setup(fixture, done);
+        if (isPromiseLike(result)) {
+            // a rejection fails the setup, also when it declares "done"
+            result.then(setup.length < 2 ? () => resolve() : undefined, reject);
+        } else if (setup.length < 2) {
+            resolve();
         }
-        throw new Error('Could not get constructor name');
-    } catch {
-        return 'Unnamed CVA';
-    }
+    });
+}
+
+function isPromiseLike(value: unknown): value is PromiseLike<unknown> {
+    return typeof (value as PromiseLike<unknown> | undefined)?.then === 'function';
 }
