@@ -190,6 +190,15 @@ function asDoneCallback(done: () => void) {
     return done as (() => void) & ((error?: unknown) => void) & { fail: (error?: unknown) => void };
 }
 
+/** A "getValues()" returning new values on every call. */
+function unstableValues(): () => [string, string, string] {
+    let call = 0;
+    return () => {
+        call++;
+        return [`a${call}`, `b${call}`, `c${call}`];
+    };
+}
+
 interface ExpectedFailure {
     component: Type<MockValueAccessorComponent>;
     step: CVATestSteps;
@@ -390,6 +399,24 @@ const expectedFailures: ExpectedFailure[] = [
         error: /Could not find control by provided nativeControlSelector: "input\.missing"/,
         overrides: { name: 'MockValueAccessorComponent with a wrong selector', nativeControlSelector: 'input.missing' },
     },
+    // Each step that compares values names the first one it compares.
+    ...(
+        [
+            [CVATestSteps.InitializationIsDoneProperly, 0],
+            [CVATestSteps.ValueSetExternally, 1],
+            [CVATestSteps.ResetHandledProperly, 0],
+            [CVATestSteps.SettingDisabledState, 1],
+            [CVATestSteps.ValueChangedInternally, 1],
+        ] as const
+    ).map(([step, index]) => ({
+        component: MockValueAccessorComponent,
+        step,
+        error: new RegExp(`"getValues\\(\\)" must return equal values on every call, but value ${index} differs`),
+        overrides: {
+            name: 'MockValueAccessorComponent with getValues() returning new values on each call',
+            getValues: unstableValues(),
+        },
+    })),
 ];
 
 describe('Catching issues', () => {

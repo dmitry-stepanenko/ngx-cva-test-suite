@@ -2,6 +2,11 @@ import { CompatibleSpy, TestRunnerType } from '../models/test-runner.models';
 
 declare const jest: any;
 
+// Typed locally: projects may type-check this file with Jest's typings.
+interface JasmineContextMatchers {
+    withContext(context: string): { toEqual(expected: unknown): void };
+}
+
 export class TestRunnerResolver {
     readonly testRunnerType: TestRunnerType;
 
@@ -50,6 +55,30 @@ export class TestRunnerResolver {
             expect(spyFn).toHaveBeenCalledTimes(nthCall);
             expect(nthCallArgs).toEqual(params);
         }
+    }
+
+    /** Like "toEqual", with "context" in the failure message. */
+    expectToEqualWithContext(actual: unknown, expected: unknown, context: string): void {
+        // Decided by the matcher, not the runner: jest-jasmine2 defines "jasmine" but uses Jest's "expect".
+        const expectation = expect(actual) as unknown as Partial<JasmineContextMatchers>;
+        if (typeof expectation.withContext === 'function') {
+            expectation.withContext(context).toEqual(expected);
+            return;
+        }
+        try {
+            expect(actual).toEqual(expected);
+        } catch (error) {
+            if (error instanceof Error) {
+                error.message = `${context}\n\n${error.message}`;
+            }
+            throw error;
+        }
+    }
+
+    getCallCount(spyFn: CompatibleSpy): number {
+        return this.testRunnerType === TestRunnerType.Jasmine
+            ? (spyFn as jasmine.Spy).calls.count()
+            : (spyFn as unknown as { mock: { calls: unknown[] } }).mock.calls.length;
     }
 
     private getTestRunnerType(): TestRunnerType {

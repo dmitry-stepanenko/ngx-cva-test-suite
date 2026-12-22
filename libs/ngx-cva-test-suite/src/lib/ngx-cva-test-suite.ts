@@ -137,6 +137,28 @@ export function runValueAccessorTests<T extends ControlValueAccessor, H = T>(con
             fixture.detectChanges();
         }
 
+        // Only the values a step compares: an unstable one would fail that step anyway, just less clearly.
+        function expectStableValues(...indices: number[]): void {
+            for (const index of indices) {
+                testRunnerResolver.expectToEqualWithContext(
+                    getValuesFn()[index],
+                    getValuesFn()[index],
+                    `"getValues()" must return equal values on every call, but value ${index} differs: ` +
+                        'the suite calls it for every use, to compare against a fresh copy.'
+                );
+            }
+        }
+
+        function findNativeControl(selector: string): EventTarget | undefined {
+            const inner: EventTarget | undefined = fixture.debugElement.query(By.css(selector))?.nativeElement;
+            if (inner) {
+                return inner;
+            }
+            // the control may be the component's host element, e.g. with tabindex and a "blur" host listener
+            const root: Element = fixture.debugElement.nativeElement;
+            return root.matches(selector) ? root : undefined;
+        }
+
         function expectComponentValueToEqual(expected: any, context?: string): void {
             if (typeof config.getComponentValue === 'function') {
                 try {
@@ -163,6 +185,9 @@ export function runValueAccessorTests<T extends ControlValueAccessor, H = T>(con
         if (includedSteps.has(CVATestSteps.InitializationIsDoneProperly)) {
             it('valueAccessor initialization is done properly', () => {
                 // When component is initialised, tests the amount of times each method is called
+                if (typeof config.getComponentValue === 'function') {
+                    expectStableValues(0);
+                }
                 setupPlainValues();
                 expect(registerOnChangeSpy).toHaveBeenCalledTimes(1);
                 expect(registerOnTouchedSpy).toHaveBeenCalledTimes(1);
@@ -181,6 +206,7 @@ export function runValueAccessorTests<T extends ControlValueAccessor, H = T>(con
                 // Tests how much times each method should be called
                 // when value is set externally (e.g. when used in the reactive form, form will call "writeValue")
                 // expecting the "writeValue" to not cause any "onChange" or "onTouched" function calls
+                expectStableValues(1, 2);
                 setupPlainValues();
                 expect(writeValueSpy).toHaveBeenCalledTimes(1);
                 expect(onChangeSpy).toHaveBeenCalledTimes(0);
@@ -204,6 +230,9 @@ export function runValueAccessorTests<T extends ControlValueAccessor, H = T>(con
 
         if (includedSteps.has(CVATestSteps.ResetHandledProperly)) {
             it("form control's reset() is handled properly", fakeAsync(() => {
+                if (typeof config.getComponentValue === 'function') {
+                    expectStableValues(0);
+                }
                 setupPlainValues();
                 expect(writeValueSpy).toHaveBeenCalledTimes(1);
                 expect(onChangeSpy).toHaveBeenCalledTimes(0);
@@ -225,6 +254,7 @@ export function runValueAccessorTests<T extends ControlValueAccessor, H = T>(con
         if (includedSteps.has(CVATestSteps.SettingDisabledState)) {
             it('setting the disabled state does not trigger "onChange" or "onTouched"', fakeAsync(() => {
                 // Tests if setting disabled state doesn't call the "onChange" or "onTouched"
+                expectStableValues(1, 2);
                 setupPlainValues();
                 componentInstance.setDisabledState(true);
                 tick(config.customDelay ?? 100);
@@ -252,6 +282,7 @@ export function runValueAccessorTests<T extends ControlValueAccessor, H = T>(con
                 // Tests the approach that is used to set value in the component, when the change is internal
                 // E.g. option of a select is clicked or user typed in the input.
                 // When value is set, "onChange" (and "onTouched" depending on the "blur" behavior) methods are expected to be invoked
+                expectStableValues(1);
                 setupPlainValues();
                 expect(writeValueSpy).toHaveBeenCalledTimes(1);
                 expect(onChangeSpy).toHaveBeenCalledTimes(0);
@@ -269,9 +300,7 @@ export function runValueAccessorTests<T extends ControlValueAccessor, H = T>(con
             it('should emit onTouched event, when "blur" event has been dispatched', fakeAsync(() => {
                 setupPlainValues();
                 // "validateConfig" ensures the selector is set when "supportsOnBlur" is
-                const nativeControl: EventTarget | undefined = fixture.debugElement.query(
-                    By.css(config.nativeControlSelector!)
-                )?.nativeElement;
+                const nativeControl = findNativeControl(config.nativeControlSelector!);
                 if (!nativeControl) {
                     throw new Error(
                         `Could not find control by provided nativeControlSelector: "${config.nativeControlSelector}"`
@@ -286,6 +315,10 @@ export function runValueAccessorTests<T extends ControlValueAccessor, H = T>(con
 
                 const blurEvent = new Event('blur');
                 nativeControl.dispatchEvent(blurEvent);
+                if (testRunnerResolver.getCallCount(onTouchedSpy) === 0) {
+                    // composite controls often listen to "focusout", which bubbles, instead of "blur"
+                    nativeControl.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+                }
                 expect(onTouchedSpy).toHaveBeenCalledTimes(1);
             }));
         }

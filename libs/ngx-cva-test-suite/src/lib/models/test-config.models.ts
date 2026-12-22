@@ -56,7 +56,9 @@ export interface CVATestConfig<T extends ControlValueAccessor, H = T> {
     supportsOnBlur: boolean;
     /**
      * CSS selector for the element, that should dispatch `blur` event. Required and used only if `supportsOnBlur` is set to true.
-     * The suite dispatches `blur` on the first element inside the component that matches it.
+     * The suite dispatches `blur` on the matching element, and a bubbling `focusout` if `blur` does not call `onTouched`.
+     * Elements inside the component are searched first. If none matches, the component's host element is used when it matches:
+     * select it by a class or attribute, as by default `TestBed` renders it as a `div`.
      *
      * @example
      * ```html
@@ -114,6 +116,7 @@ export interface CVATestConfig<T extends ControlValueAccessor, H = T> {
      *
      * It is called for every use, to compare against a fresh copy: this catches a component that mutates a value it was given.
      * So it must return equal, newly created values on every call: use fixed dates, not `new Date()`.
+     * A step that compares a value fails with a clear error if that value differs between calls.
      *
      * @example
      * ```

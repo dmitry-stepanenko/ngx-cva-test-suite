@@ -157,7 +157,9 @@ by html blur event using native control (see `nativeControlSelector` in this con
 #### nativeControlSelector?: string
 
 CSS selector for the element, that should dispatch `blur` event. Required and used only if `supportsOnBlur` is set to true.
-The suite dispatches `blur` on the first element inside the component that matches this selector.
+The suite dispatches `blur` on the element matching this selector. If that does not call `onTouched`, it also dispatches a bubbling `focusout`, which composite controls often listen to instead.
+
+Elements inside the component are searched first. If none matches, the component's host element is used when it matches, e.g. one with `tabindex` and a `blur` host listener. Select it by a class or attribute it sets on itself: by default `TestBed` renders that element as a `div`, so its tag name may not match.
 
 Example:
 
@@ -216,7 +218,7 @@ Customizer for plain values. By default will use ['a', 'b', 'c']
 This test suite applies up to 3 different values on the component. If strings are not supported in your component,
 replace it with whatever is needed. It's recommended to **NOT** use consecutive same values (like ~`[1, 1, 1]`~)
 
-It is called for every use, to compare against a fresh copy: this catches a component that mutates a value it was given. So it must return equal, newly created values on every call: use fixed dates, not `new Date()`.
+It is called for every use, to compare against a fresh copy: this catches a component that mutates a value it was given. So it must return equal, newly created values on every call: use fixed dates, not `new Date()`. A step that compares a value fails with a clear error if that value differs between calls.
 
 Example:
 
