@@ -174,6 +174,31 @@ class NoRegisterOnTouchedComponent extends MockValueAccessorComponent {
     }
 }
 
+/** Sorts the array it is given in place, changing the form's own value behind its back. */
+@Component(mockMetadata(() => MutatesWrittenValueComponent))
+class MutatesWrittenValueComponent extends MockValueAccessorComponent {
+    writeValue(value: unknown) {
+        if (Array.isArray(value)) {
+            value.sort();
+        }
+        super.writeValue(value);
+    }
+}
+
+/** The runner's own "done": it also accepts an error and may have "fail"; the config types it as "() => void". */
+function asDoneCallback(done: () => void) {
+    return done as (() => void) & ((error?: unknown) => void) & { fail: (error?: unknown) => void };
+}
+
+/** A "getValues()" returning new values on every call. */
+function unstableValues(): () => [string, string, string] {
+    let call = 0;
+    return () => {
+        call++;
+        return [`a${call}`, `b${call}`, `c${call}`];
+    };
+}
+
 interface ExpectedFailure {
     component: Type<MockValueAccessorComponent>;
     step: CVATestSteps;
@@ -223,10 +248,160 @@ const expectedFailures: ExpectedFailure[] = [
     { component: TouchOnFocusComponent, step: CVATestSteps.OnBlurSupport, error: UNEXPECTED_CALLS },
     {
         component: MockValueAccessorComponent,
+        step: CVATestSteps.InitializationIsDoneProperly,
+        error: /async setup failed/,
+        overrides: {
+            name: 'MockValueAccessorComponent with a rejecting additionalSetup',
+            additionalSetup: async () => {
+                throw new Error('async setup failed');
+            },
+        },
+    },
+    {
+        component: MockValueAccessorComponent,
+        step: CVATestSteps.InitializationIsDoneProperly,
+        error: /async setup declaring done failed/,
+        overrides: {
+            name: 'MockValueAccessorComponent with a rejecting additionalSetup that declares "done"',
+            additionalSetup: async (fixture, done) => {
+                await Promise.resolve();
+                if (fixture) {
+                    throw new Error('async setup declaring done failed');
+                }
+                done();
+            },
+        },
+    },
+    // jest-circus's "done" has no "fail": it takes the error itself, and a falsy one as success.
+    ...[new Error('rejected without done.fail'), undefined, null, ''].map((reason) => ({
+        component: MockValueAccessorComponent,
+        step: CVATestSteps.InitializationIsDoneProperly,
+        error: reason ? /rejected without done\.fail/ : new RegExp(`"additionalSetup" rejected with "${reason}"`),
+        overrides: {
+            name: `MockValueAccessorComponent with an additionalSetup rejecting with "${reason}" when done has no fail`,
+            additionalSetup: (_fixture: unknown, done: () => void) => {
+                delete (done as Partial<ReturnType<typeof asDoneCallback>>).fail;
+                return Promise.reject(reason);
+            },
+        },
+    })),
+    {
+        component: MockValueAccessorComponent,
+        step: CVATestSteps.InitializationIsDoneProperly,
+        error: /done called with an error/,
+        overrides: {
+            name: 'MockValueAccessorComponent with an additionalSetup calling done(error)',
+            additionalSetup: (_fixture, done) => {
+                setTimeout(() => asDoneCallback(done)(new Error('done called with an error')));
+            },
+        },
+    },
+    {
+        component: MockValueAccessorComponent,
+        step: CVATestSteps.InitializationIsDoneProperly,
+        error: /done\.fail called/,
+        overrides: {
+            name: 'MockValueAccessorComponent with an additionalSetup calling done.fail()',
+            additionalSetup: (_fixture, done) => {
+                setTimeout(() => asDoneCallback(done).fail(new Error('done.fail called')));
+            },
+        },
+    },
+    {
+        component: MockValueAccessorComponent,
+        step: CVATestSteps.InitializationIsDoneProperly,
+        error: /^not an error object$/,
+        overrides: {
+            name: 'MockValueAccessorComponent with an additionalSetup calling done() with a string',
+            additionalSetup: (_fixture, done) => {
+                setTimeout(() => asDoneCallback(done)('not an error object'));
+            },
+        },
+    },
+    {
+        component: MockValueAccessorComponent,
+        step: CVATestSteps.InitializationIsDoneProperly,
+        error: /^\[object Object\]$/,
+        overrides: {
+            name: 'MockValueAccessorComponent with an additionalSetup calling done() with a plain object',
+            additionalSetup: (_fixture, done) => {
+                setTimeout(() => asDoneCallback(done)({ code: 42 }));
+            },
+        },
+    },
+    {
+        component: MockValueAccessorComponent,
+        step: CVATestSteps.InitializationIsDoneProperly,
+        error: /sync setup failed/,
+        overrides: {
+            name: 'MockValueAccessorComponent with a throwing additionalSetup',
+            additionalSetup: () => {
+                throw new Error('sync setup failed');
+            },
+        },
+    },
+    {
+        component: MockValueAccessorComponent,
+        step: CVATestSteps.InitializationIsDoneProperly,
+        error: /setup failed after done/,
+        overrides: {
+            name: 'MockValueAccessorComponent with an additionalSetup throwing after done()',
+            additionalSetup: (fixture, done) => {
+                done();
+                if (fixture) {
+                    throw new Error('setup failed after done');
+                }
+            },
+        },
+    },
+    {
+        component: MutatesWrittenValueComponent,
+        step: CVATestSteps.ValueSetExternally,
+        error: WRONG_VALUE,
+        overrides: {
+            getValues: () => [
+                ['b', 'a'],
+                ['d', 'c'],
+                ['f', 'e'],
+            ],
+        },
+    },
+    {
+        component: MockValueAccessorComponent,
         step: CVATestSteps.OnBlurSupport,
         error: /Could not find control by provided nativeControlSelector: "input\.missing"/,
         overrides: { name: 'MockValueAccessorComponent with a wrong selector', nativeControlSelector: 'input.missing' },
     },
+    // Each step that compares values names the first one it compares.
+    ...(
+        [
+            [CVATestSteps.InitializationIsDoneProperly, 0],
+            [CVATestSteps.ValueSetExternally, 1],
+            [CVATestSteps.ResetHandledProperly, 0],
+            [CVATestSteps.SettingDisabledState, 1],
+            [CVATestSteps.ValueChangedInternally, 1],
+        ] as const
+    ).map(([step, index]) => ({
+        component: MockValueAccessorComponent,
+        step,
+        error: new RegExp(`"getValues\\(\\)" must return equal values on every call, but value ${index} differs`),
+        overrides: {
+            name: 'MockValueAccessorComponent with getValues() returning new values on each call',
+            getValues: unstableValues(),
+        },
+    })),
+    // "new Date()" follows fake time, so calls differ only after a "tick()" and the "getValues()" check misses it.
+    ...[CVATestSteps.ValueSetExternally, CVATestSteps.SettingDisabledState, CVATestSteps.ValueChangedInternally].map(
+        (step) => ({
+            component: MockValueAccessorComponent,
+            step,
+            error: WRONG_VALUE,
+            overrides: {
+                name: 'MockValueAccessorComponent with getValues() returning new Date() objects',
+                getValues: (): [string, Date, Date] => ['a', new Date(), new Date()],
+            },
+        })
+    ),
 ];
 
 describe('Catching issues', () => {

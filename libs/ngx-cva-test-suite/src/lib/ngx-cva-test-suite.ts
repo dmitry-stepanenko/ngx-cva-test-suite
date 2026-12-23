@@ -14,7 +14,7 @@ import { TestRunnerResolver } from './utils/test-runner-resolver';
  * @usage
  * in your component's spec file:
  * ```typescript
- * import { runValueAccessorTests } from `ngx-cva-test-suite`;
+ * import { runValueAccessorTests } from 'ngx-cva-test-suite';
  *
  * runValueAccessorTests({
  *     component: ComboboxComponent,
@@ -72,11 +72,27 @@ export function runValueAccessorTests<T extends ControlValueAccessor, H = T>(con
         });
 
         if (typeof config.additionalSetup === 'function') {
-            beforeEach((done) => {
-                config.additionalSetup!(fixture, done);
-                // if "done" is not expected to be called in the function, call it here
-                if (config.additionalSetup!.length < 2) done();
-            });
+            if (config.additionalSetup.length >= 2) {
+                // The runner's own "done": errors, "done.fail" and repeated calls behave as that runner defines.
+                beforeEach((done) => {
+                    const result: unknown = config.additionalSetup!(fixture, done);
+                    if (isPromiseLike(result)) {
+                        // a rejecting setup would only time out; jest-circus's "done" has no "fail", it takes the error
+                        const doneFn = done as unknown as { (error: unknown): void; fail?: (error: unknown) => void };
+                        result.then(undefined, (error: unknown) => {
+                            // a falsy argument would count as success
+                            const reason = error || new Error(`"additionalSetup" rejected with "${error}"`);
+                            doneFn.fail ? doneFn.fail(reason) : doneFn(reason);
+                        });
+                    }
+                });
+            } else {
+                beforeEach(() => {
+                    const result: unknown = config.additionalSetup!(fixture, () => undefined);
+                    // any other returned value was ignored before, so it is not handed to the runner
+                    return isPromiseLike(result) ? result : undefined;
+                });
+            }
         }
 
         beforeEach(async () => {
@@ -129,6 +145,28 @@ export function runValueAccessorTests<T extends ControlValueAccessor, H = T>(con
             fixture.detectChanges();
         }
 
+        // Only the values a step compares: an unstable one would fail that step anyway, just less clearly.
+        function expectStableValues(...indices: number[]): void {
+            for (const index of indices) {
+                testRunnerResolver.expectToEqualWithContext(
+                    getValuesFn()[index],
+                    getValuesFn()[index],
+                    `"getValues()" must return equal values on every call, but value ${index} differs: ` +
+                        'the suite calls it for every use, to compare against a fresh copy.'
+                );
+            }
+        }
+
+        function findNativeControl(selector: string): EventTarget | undefined {
+            const inner: EventTarget | undefined = fixture.debugElement.query(By.css(selector))?.nativeElement;
+            if (inner) {
+                return inner;
+            }
+            // the control may be the component's host element, e.g. with tabindex and a "blur" host listener
+            const root: Element = fixture.debugElement.nativeElement;
+            return root.matches(selector) ? root : undefined;
+        }
+
         function expectComponentValueToEqual(expected: any, context?: string): void {
             if (typeof config.getComponentValue === 'function') {
                 try {
@@ -155,6 +193,9 @@ export function runValueAccessorTests<T extends ControlValueAccessor, H = T>(con
         if (includedSteps.has(CVATestSteps.InitializationIsDoneProperly)) {
             it('valueAccessor initialization is done properly', () => {
                 // When component is initialised, tests the amount of times each method is called
+                if (typeof config.getComponentValue === 'function') {
+                    expectStableValues(0);
+                }
                 setupPlainValues();
                 expect(registerOnChangeSpy).toHaveBeenCalledTimes(1);
                 expect(registerOnTouchedSpy).toHaveBeenCalledTimes(1);
@@ -173,6 +214,7 @@ export function runValueAccessorTests<T extends ControlValueAccessor, H = T>(con
                 // Tests how much times each method should be called
                 // when value is set externally (e.g. when used in the reactive form, form will call "writeValue")
                 // expecting the "writeValue" to not cause any "onChange" or "onTouched" function calls
+                expectStableValues(1, 2);
                 setupPlainValues();
                 expect(writeValueSpy).toHaveBeenCalledTimes(1);
                 expect(onChangeSpy).toHaveBeenCalledTimes(0);
@@ -196,6 +238,9 @@ export function runValueAccessorTests<T extends ControlValueAccessor, H = T>(con
 
         if (includedSteps.has(CVATestSteps.ResetHandledProperly)) {
             it("form control's reset() is handled properly", fakeAsync(() => {
+                if (typeof config.getComponentValue === 'function') {
+                    expectStableValues(0);
+                }
                 setupPlainValues();
                 expect(writeValueSpy).toHaveBeenCalledTimes(1);
                 expect(onChangeSpy).toHaveBeenCalledTimes(0);
@@ -209,14 +254,15 @@ export function runValueAccessorTests<T extends ControlValueAccessor, H = T>(con
                 expect(onTouchedSpy).toHaveBeenCalledTimes(0);
                 const context =
                     'Component\'s value after calling "control.reset()" didn\'t meet the expectations.\n' +
-                    'If component is expected to get specific value, when nullish one is applied, provide is as "resetCustomValue" in test config.';
-                expectComponentValueToEqual(config.resetCustomValue?.value ?? null, context);
+                    'If component is expected to get specific value, when nullish one is applied, provide it as "resetCustomValue" in test config.';
+                expectComponentValueToEqual(config.resetCustomValue ? config.resetCustomValue.value : null, context);
             }));
         }
 
         if (includedSteps.has(CVATestSteps.SettingDisabledState)) {
             it('setting the disabled state does not trigger "onChange" or "onTouched"', fakeAsync(() => {
                 // Tests if setting disabled state doesn't call the "onChange" or "onTouched"
+                expectStableValues(1, 2);
                 setupPlainValues();
                 componentInstance.setDisabledState(true);
                 tick(config.customDelay ?? 100);
@@ -244,6 +290,7 @@ export function runValueAccessorTests<T extends ControlValueAccessor, H = T>(con
                 // Tests the approach that is used to set value in the component, when the change is internal
                 // E.g. option of a select is clicked or user typed in the input.
                 // When value is set, "onChange" (and "onTouched" depending on the "blur" behavior) methods are expected to be invoked
+                expectStableValues(1);
                 setupPlainValues();
                 expect(writeValueSpy).toHaveBeenCalledTimes(1);
                 expect(onChangeSpy).toHaveBeenCalledTimes(0);
@@ -261,9 +308,7 @@ export function runValueAccessorTests<T extends ControlValueAccessor, H = T>(con
             it('should emit onTouched event, when "blur" event has been dispatched', fakeAsync(() => {
                 setupPlainValues();
                 // "validateConfig" ensures the selector is set when "supportsOnBlur" is
-                const nativeControl: EventTarget | undefined = fixture.debugElement.query(
-                    By.css(config.nativeControlSelector!)
-                )?.nativeElement;
+                const nativeControl = findNativeControl(config.nativeControlSelector!);
                 if (!nativeControl) {
                     throw new Error(
                         `Could not find control by provided nativeControlSelector: "${config.nativeControlSelector}"`
@@ -278,6 +323,10 @@ export function runValueAccessorTests<T extends ControlValueAccessor, H = T>(con
 
                 const blurEvent = new Event('blur');
                 nativeControl.dispatchEvent(blurEvent);
+                if (testRunnerResolver.getCallCount(onTouchedSpy) === 0) {
+                    // composite controls often listen to "focusout", which bubbles, instead of "blur"
+                    nativeControl.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+                }
                 expect(onTouchedSpy).toHaveBeenCalledTimes(1);
             }));
         }
@@ -321,17 +370,14 @@ function resolveSteps(config: CVATestConfig<any>): Set<CVATestSteps> {
     return steps;
 }
 
+// Uses the class name: constructing the component here would run its constructor outside TestBed.
 function tryGetName(config: CVATestConfig<any>): string {
     if (typeof config.name === 'string') {
         return config.name;
     }
-    try {
-        const name = new config.component().constructor.name;
-        if (name) {
-            return name;
-        }
-        throw new Error('Could not get constructor name');
-    } catch {
-        return 'Unnamed CVA';
-    }
+    return config.component?.name || 'Unnamed CVA';
+}
+
+function isPromiseLike(value: unknown): value is PromiseLike<unknown> {
+    return typeof (value as PromiseLike<unknown> | undefined)?.then === 'function';
 }

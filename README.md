@@ -30,7 +30,7 @@ npm i ngx-cva-test-suite --save-dev
 See [config](#config) below for the details on each property.
 
 ```typescript
-import { runValueAccessorTests } from `ngx-cva-test-suite`;
+import { runValueAccessorTests } from 'ngx-cva-test-suite';
 import { ComboboxComponent } from './combobox.component';
 
 runValueAccessorTests({
@@ -64,13 +64,13 @@ runValueAccessorTests({
 
 ## Using host template
 
-This type of configuration might become handy, if your CVA component relies on projected content or specific layout to function correctly. A good example of such would be a select component, that gets it's options as projected content.
+This type of configuration might become handy, if your CVA component relies on projected content or specific layout to function correctly. A good example of such would be a select component, that gets its options as projected content.
 
 ```typescript
 import { runValueAccessorTests } from 'ngx-cva-test-suite';
 import { Component, ViewChild } from '@angular/core';
 
-import { CustomCheckboxControlValueAccessor } from './support/standard-value-accessors-directives';
+import { AppSelectComponent, AppSelectModule } from './app-select';
 
 @Component({
     template: `
@@ -111,11 +111,12 @@ runValueAccessorTests<AppSelectComponent, SelectWrapperComponent>({
 
 ## Config
 
-### interface CVATestConfig<T extends CVAComponentType, H = T>
+### interface CVATestConfig<T extends ControlValueAccessor, H = T>
 
 #### testModuleMetadata: TestModuleMetadata
 
-All the metadata required for this test to run. Under the hood calls `TestBed.configureTestingModule` with provided config
+All the metadata required for this test to run. Under the hood calls `TestBed.configureTestingModule` with provided config.
+Standalone components go into `imports`, not `declarations`.
 
 #### name?: string
 
@@ -133,7 +134,7 @@ See details [below](#interface-hosttemplatet-h)
 
 Component, that is being tested
 
-#### getComponentValue: (fixture: ComponentFixture<H>) => any
+#### getComponentValue: ((fixture: ComponentFixture<H>) => any) | null
 
 Function to get the value of a component in a runtime. Is used to ensure component applies provided value correctly.
 Set to `null` if you want to skip this check.
@@ -147,16 +148,18 @@ getComponentValue: (fixture) => fixture.componentInstance.getValue();
 
 #### supportsOnBlur: boolean
 
-This is related to the ability to track blur events in order to set `emitOn: 'blur'` when used in reactive form.
+This is related to the ability to track blur events in order to set `updateOn: 'blur'` when used in reactive form.
 
 If set to true, component will be tested to not call `onTouched` event when value changed.
 Instead of this, it will be expected to trigger this function
-by html blur event using native control (see `nativeControlSelector`in this config).
+by html blur event using native control (see `nativeControlSelector` in this config).
 
 #### nativeControlSelector?: string
 
 CSS selector for the element, that should dispatch `blur` event. Required and used only if `supportsOnBlur` is set to true.
-Provided selected will be used to programmatically dispatch `blur` event.
+The suite dispatches `blur` on the element matching this selector. If that does not call `onTouched`, it also dispatches a bubbling `focusout`, which composite controls often listen to instead.
+
+Elements inside the component are searched first. If none matches, the component's host element is used when it matches, e.g. one with `tabindex` and a `blur` host listener. Select it by a class or attribute it sets on itself: by default `TestBed` renders that element as a `div`, so its tag name may not match.
 
 Example:
 
@@ -170,11 +173,13 @@ For the CVA with HTML as above the following should be provided:
 nativeControlSelector: 'input.combobox-input';
 ```
 
-#### internalValueChangeSetter: (fixture: ComponentFixture<H>, value: any) => void
+#### internalValueChangeSetter: ((fixture: ComponentFixture<H>, value: any) => void | Promise<void>) | null
 
 Tests the approach that is used to set value in the component, when the change is internal
 (e.g. by clicking on an option of the select or typing in the input field).
 When value is set, "onChange" (and "onTouched" depending on the "blur" behavior) methods are expected to be invoked
+
+It runs inside `fakeAsync`, so it may call `tick()`. After it, the suite calls `flush()` and waits `customDelay`. A returned Promise settles only through fake timers and zone microtasks, not through native `async`/`await` or real I/O.
 
 Set to `null` if you want to skip this check.
 
@@ -182,7 +187,7 @@ Example:
 if in your component you have something like this in html
 
 ```html
-<input (input)="onSearchChange($event.target.value) />
+<input (input)="onSearchChange($event.target.value)" />
 ```
 
 then provide here
@@ -196,13 +201,15 @@ internalValueChangeSetter: (fixture, value) => {
 #### additionalSetup?: (fixture: ComponentFixture<H>, done: () => void) => void
 
 Gives an ability to add any additional logic for the setup process.
-It will be called before running each test.
+It is called before each test, before the suite's first `fixture.detectChanges()`.
 
-Make sure you are calling `done` callback after setup is finished.
+Either declare `done` and call it when the setup is finished, or return a Promise. A setup without `done` that returns nothing is treated as synchronous. `done` is the test runner's own callback, and a setup that declares it finishes when it calls `done`.
+
+A thrown error or a rejected Promise fails the test. If the Promise rejects after `done` was called, the runner decides.
 
 #### customDelay?: number
 
-After setting the value, each test waits for the given amount of time before going further with checks. Defaults to 100ms
+After setting the value, each test waits for the given amount of time before going further with checks. Defaults to 100ms. The wait uses `fakeAsync`'s `tick()`, so it costs no real time.
 
 #### getValues?: () => [any, any, any]
 
@@ -210,6 +217,8 @@ Customizer for plain values. By default will use ['a', 'b', 'c']
 
 This test suite applies up to 3 different values on the component. If strings are not supported in your component,
 replace it with whatever is needed. It's recommended to **NOT** use consecutive same values (like ~`[1, 1, 1]`~)
+
+It is called for every use, to compare against a fresh copy: this catches a component that mutates a value it was given. So it must return equal, newly created values on every call: use fixed dates, not `new Date()`. Values that differ on every call, such as random ids, fail with a clear error.
 
 Example:
 
@@ -230,11 +239,11 @@ If your component is not supposed to work with `null` as a value, specify what y
 
 Set this to true, if component cannot be disabled. The component then does not need to implement `setDisabledState()`.
 
-If set to true, `ControlValueAccessor.setDisabledState()` function will not be checked for existance and correct behavior.
+If set to true, `ControlValueAccessor.setDisabledState()` function will not be checked for existence and correct behavior.
 
 #### testRunnerType?: TestRunnerType
 
-Test suite will automatically detect whether it's Jest or Jasmine environment. If needed, this can be overriden
+Test suite will automatically detect whether it's Jest or Jasmine environment. If needed, this can be overridden
 
 #### excludeSteps?: CVATestSteps[];
 

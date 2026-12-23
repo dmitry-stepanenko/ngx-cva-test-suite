@@ -24,7 +24,7 @@ npm i ngx-cva-test-suite --save-dev
 ## Simple Usage
 
 ```typescript
-import { runValueAccessorTests } from `ngx-cva-test-suite`;
+import { runValueAccessorTests } from 'ngx-cva-test-suite';
 
 runValueAccessorTests({
     component: ComboboxComponent,
