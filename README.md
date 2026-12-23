@@ -203,9 +203,9 @@ internalValueChangeSetter: (fixture, value) => {
 Gives an ability to add any additional logic for the setup process.
 It is called before each test, before the suite's first `fixture.detectChanges()`.
 
-Either declare `done` and call it when the setup is finished, or return a Promise. A setup without `done` that returns nothing is treated as synchronous. A setup that declares `done` and returns a Promise finishes when both are done.
+Either declare `done` and call it when the setup is finished, or return a Promise. A setup without `done` that returns nothing is treated as synchronous. `done` is the test runner's own callback, and a setup that declares it finishes when it calls `done`.
 
-A thrown error or a rejected Promise fails the test, also after `done()` was called.
+A thrown error or a rejected Promise fails the test.
 
 #### customDelay?: number
 

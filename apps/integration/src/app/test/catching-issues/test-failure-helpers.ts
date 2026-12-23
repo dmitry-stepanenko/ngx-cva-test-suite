@@ -130,10 +130,14 @@ function runHook(hook: Hook): Promise<unknown> {
     if (hook.length === 0) {
         return Promise.resolve(hook());
     }
-    // e.g. waitForAsync, which reports errors through "done.fail"
-    return new Promise((resolve, reject) =>
-        hook(Object.assign((error?: unknown) => (error ? reject(error) : resolve(undefined)), { fail: reject }))
-    );
+    return new Promise((resolve, reject) => {
+        // settles in a microtask, as in jest-circus, so an error thrown right after "done()" still fails the hook
+        const done = (error?: unknown) => {
+            Promise.resolve().then(() => (error ? reject(error) : resolve(undefined)));
+        };
+        // e.g. waitForAsync reports errors through "done.fail"
+        hook(Object.assign(done, { fail: reject }));
+    });
 }
 
 function errorMessage(error: unknown): string {

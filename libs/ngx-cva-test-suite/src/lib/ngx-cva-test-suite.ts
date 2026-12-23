@@ -72,19 +72,23 @@ export function runValueAccessorTests<T extends ControlValueAccessor, H = T>(con
         });
 
         if (typeof config.additionalSetup === 'function') {
-            let lateSetupError: Error | undefined;
-            beforeEach(() =>
-                runAdditionalSetup(config, fixture, (error) => {
-                    lateSetupError ??= error;
-                })
-            );
-            afterEach(() => {
-                const error = lateSetupError;
-                lateSetupError = undefined;
-                if (error) {
-                    throw error;
-                }
-            });
+            if (config.additionalSetup.length >= 2) {
+                // The runner's own "done": errors, "done.fail" and repeated calls behave as that runner defines.
+                beforeEach((done) => {
+                    const result: unknown = config.additionalSetup!(fixture, done);
+                    if (isPromiseLike(result)) {
+                        // a rejecting setup would only time out; jest-circus's "done" has no "fail", it takes the error
+                        const doneFn = done as unknown as { (error: unknown): void; fail?: (error: unknown) => void };
+                        result.then(undefined, (error: unknown) => (doneFn.fail ? doneFn.fail(error) : doneFn(error)));
+                    }
+                });
+            } else {
+                beforeEach(() => {
+                    const result: unknown = config.additionalSetup!(fixture, () => undefined);
+                    // any other returned value was ignored before, so it is not handed to the runner
+                    return isPromiseLike(result) ? result : undefined;
+                });
+            }
         }
 
         beforeEach(async () => {
@@ -368,84 +372,6 @@ function tryGetName(config: CVATestConfig<any>): string {
         return config.name;
     }
     return config.component?.name || 'Unnamed CVA';
-}
-
-/**
- * Settles once "done" is called (if the setup declares it), and the setup has returned and its Promise (if any) resolved.
- * Errors reported after that cannot fail the hook any more, so they go to "onLateError".
- */
-function runAdditionalSetup<T extends ControlValueAccessor, H>(
-    config: CVATestConfig<T, H>,
-    fixture: ComponentFixture<H>,
-    onLateError: (error: Error) => void
-): Promise<void> {
-    const setup = config.additionalSetup!;
-    return new Promise<void>((resolve, reject) => {
-        let finished = false;
-        let doneCalled = setup.length < 2;
-        let returned = false;
-        const fail = (error: Error) => {
-            if (finished) {
-                onLateError(error);
-                return;
-            }
-            finished = true;
-            reject(error);
-        };
-        const resolveIfComplete = () => {
-            if (!finished && doneCalled && returned) {
-                finished = true;
-                resolve();
-            }
-        };
-        // Same contract as the runners' own "done": a truthy argument or "done.fail" is an error.
-        const done = Object.assign(
-            (error?: unknown) => {
-                if (error) {
-                    fail(toSetupError(error));
-                } else if (doneCalled && setup.length >= 2) {
-                    fail(new Error('"additionalSetup" called "done" more than once.'));
-                } else {
-                    doneCalled = true;
-                    resolveIfComplete();
-                }
-            },
-            { fail: (error?: unknown) => fail(toSetupError(error ?? '"done.fail()" was called without an error')) }
-        );
-        const markReturned = () => {
-            returned = true;
-            resolveIfComplete();
-        };
-        let result: unknown;
-        try {
-            result = setup.call(config, fixture, done);
-        } catch (error) {
-            fail(toSetupError(error));
-            return;
-        }
-        if (isPromiseLike(result)) {
-            result.then(markReturned, (error: unknown) => fail(toSetupError(error)));
-        } else {
-            markReturned();
-        }
-    });
-}
-
-// Jasmine fails to report a hook rejected with something other than an Error, and hangs until its timeout.
-function toSetupError(error: unknown): Error {
-    if (error instanceof Error) {
-        return error;
-    }
-    const description = typeof error === 'string' ? error : safeStringify(error);
-    return new Error(`"additionalSetup" failed: ${description}`);
-}
-
-function safeStringify(value: unknown): string {
-    try {
-        return JSON.stringify(value) ?? String(value);
-    } catch {
-        return String(value);
-    }
 }
 
 function isPromiseLike(value: unknown): value is PromiseLike<unknown> {

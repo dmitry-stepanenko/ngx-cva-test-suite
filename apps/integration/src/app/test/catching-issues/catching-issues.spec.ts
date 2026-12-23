@@ -185,7 +185,7 @@ class MutatesWrittenValueComponent extends MockValueAccessorComponent {
     }
 }
 
-/** The runners' own "done" also accepts an error and has "fail"; the config types it as "() => void". */
+/** The runner's own "done": it also accepts an error and may have "fail"; the config types it as "() => void". */
 function asDoneCallback(done: () => void) {
     return done as (() => void) & ((error?: unknown) => void) & { fail: (error?: unknown) => void };
 }
@@ -297,15 +297,33 @@ const expectedFailures: ExpectedFailure[] = [
     {
         component: MockValueAccessorComponent,
         step: CVATestSteps.InitializationIsDoneProperly,
-        error: /async setup failed after done/,
+        error: /^not an error object$/,
         overrides: {
-            name: 'MockValueAccessorComponent with an async additionalSetup rejecting after done()',
-            additionalSetup: async (fixture, done) => {
-                done();
-                await Promise.resolve();
-                if (fixture) {
-                    throw new Error('async setup failed after done');
-                }
+            name: 'MockValueAccessorComponent with an additionalSetup calling done() with a string',
+            additionalSetup: (_fixture, done) => {
+                setTimeout(() => asDoneCallback(done)('not an error object'));
+            },
+        },
+    },
+    {
+        component: MockValueAccessorComponent,
+        step: CVATestSteps.InitializationIsDoneProperly,
+        error: /^\[object Object\]$/,
+        overrides: {
+            name: 'MockValueAccessorComponent with an additionalSetup calling done() with a plain object',
+            additionalSetup: (_fixture, done) => {
+                setTimeout(() => asDoneCallback(done)({ code: 42 }));
+            },
+        },
+    },
+    {
+        component: MockValueAccessorComponent,
+        step: CVATestSteps.InitializationIsDoneProperly,
+        error: /sync setup failed/,
+        overrides: {
+            name: 'MockValueAccessorComponent with a throwing additionalSetup',
+            additionalSetup: () => {
+                throw new Error('sync setup failed');
             },
         },
     },
@@ -320,64 +338,6 @@ const expectedFailures: ExpectedFailure[] = [
                 if (fixture) {
                     throw new Error('setup failed after done');
                 }
-            },
-        },
-    },
-    {
-        component: MockValueAccessorComponent,
-        step: CVATestSteps.InitializationIsDoneProperly,
-        error: /"additionalSetup" failed: not an error object/,
-        overrides: {
-            name: 'MockValueAccessorComponent with an additionalSetup calling done() with a string',
-            additionalSetup: (_fixture, done) => {
-                setTimeout(() => asDoneCallback(done)('not an error object'));
-            },
-        },
-    },
-    {
-        component: MockValueAccessorComponent,
-        step: CVATestSteps.InitializationIsDoneProperly,
-        error: /"additionalSetup" failed: \{"code":42\}/,
-        overrides: {
-            name: 'MockValueAccessorComponent with an additionalSetup calling done() with a plain object',
-            additionalSetup: (_fixture, done) => {
-                setTimeout(() => asDoneCallback(done)({ code: 42 }));
-            },
-        },
-    },
-    {
-        component: MockValueAccessorComponent,
-        step: CVATestSteps.InitializationIsDoneProperly,
-        error: /"done\.fail\(\)" was called without an error/,
-        overrides: {
-            name: 'MockValueAccessorComponent with an additionalSetup calling done.fail() without an error',
-            additionalSetup: (_fixture, done) => {
-                setTimeout(() => asDoneCallback(done).fail());
-            },
-        },
-    },
-    {
-        component: MockValueAccessorComponent,
-        step: CVATestSteps.InitializationIsDoneProperly,
-        error: /late done error/,
-        overrides: {
-            name: 'MockValueAccessorComponent with an additionalSetup reporting an error after it finished',
-            additionalSetup: (_fixture, done) => {
-                done();
-                // after the setup returned, so it has already finished
-                Promise.resolve().then(() => asDoneCallback(done)(new Error('late done error')));
-            },
-        },
-    },
-    {
-        component: MockValueAccessorComponent,
-        step: CVATestSteps.InitializationIsDoneProperly,
-        error: /called "done" more than once/,
-        overrides: {
-            name: 'MockValueAccessorComponent with an additionalSetup calling done() twice',
-            additionalSetup: (_fixture, done) => {
-                done();
-                Promise.resolve().then(() => done());
             },
         },
     },

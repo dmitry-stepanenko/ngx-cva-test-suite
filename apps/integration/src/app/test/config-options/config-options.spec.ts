@@ -128,6 +128,17 @@ const methodSetupConfig = {
 };
 runValueAccessorTests(methodSetupConfig);
 
+// A method setup declaring "done" also gets the config as "this".
+const methodSetupWithDoneConfig = {
+    ...mockConfig(RequiresSetupComponent, { name: 'additionalSetup as a method using "this" and "done"' }),
+    readyFlag: true,
+    additionalSetup(fixture: ComponentFixture<RequiresSetupComponent>, done: () => void) {
+        fixture.componentInstance.ready = this.readyFlag;
+        done();
+    },
+};
+runValueAccessorTests(methodSetupWithDoneConfig);
+
 /** Resets to "undefined" instead of "null". */
 @Component(mockMetadata(() => ResetsToUndefinedComponent))
 class ResetsToUndefinedComponent extends MockValueAccessorComponent {
