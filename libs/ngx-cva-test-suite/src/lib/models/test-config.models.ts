@@ -101,7 +101,7 @@ export interface CVATestConfig<T extends ControlValueAccessor, H = T> {
      * Either declare `done` and call it when the setup is finished, or return a Promise. A setup without `done`
      * that returns nothing is treated as synchronous. `done` is the test runner's own callback,
      * and a setup that declares it finishes when it calls `done`.
-     * A thrown error or a rejected Promise fails the test.
+     * A thrown error or a rejected Promise fails the test. If the Promise rejects after `done` was called, the runner decides.
      */
     additionalSetup?: (fixture: ComponentFixture<H>, done: () => void) => void;
     /**
@@ -117,7 +117,7 @@ export interface CVATestConfig<T extends ControlValueAccessor, H = T> {
      *
      * It is called for every use, to compare against a fresh copy: this catches a component that mutates a value it was given.
      * So it must return equal, newly created values on every call: use fixed dates, not `new Date()`.
-     * A step that compares a value fails with a clear error if that value differs between calls.
+     * Values that differ on every call, such as random ids, fail with a clear error.
      *
      * @example
      * ```

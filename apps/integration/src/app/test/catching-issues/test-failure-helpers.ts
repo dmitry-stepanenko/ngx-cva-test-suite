@@ -5,8 +5,8 @@ import { CVATestConfig, CVATestSteps, runValueAccessorTests } from 'ngx-cva-test
 export const UNEXPECTED_CALLS = /Expected number of calls: 0\s+Received number of calls: [1-9]/;
 /** A spy that should have been called once was not called. */
 export const MISSING_CALL = /Expected number of calls: 1\s+Received number of calls: 0/;
-/** The component's value differs from the expected one. */
-export const WRONG_VALUE = /\.toEqual\(/;
+/** The component's value differs from the expected one. Anchored, so the "getValues()" error does not match. */
+export const WRONG_VALUE = /^expect\(received\)\.toEqual\(/;
 /** "onChange" was not called with the expected value. */
 export const WRONG_CALL_ARGS = /\.toHaveBeenNthCalledWith\(/;
 /** fakeAsync ended with timers the component left behind. */

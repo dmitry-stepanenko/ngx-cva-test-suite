@@ -377,6 +377,18 @@ const expectedFailures: ExpectedFailure[] = [
             getValues: unstableValues(),
         },
     })),
+    // "new Date()" follows fake time, so calls differ only after a "tick()" and the "getValues()" check misses it.
+    ...[CVATestSteps.ValueSetExternally, CVATestSteps.SettingDisabledState, CVATestSteps.ValueChangedInternally].map(
+        (step) => ({
+            component: MockValueAccessorComponent,
+            step,
+            error: WRONG_VALUE,
+            overrides: {
+                name: 'MockValueAccessorComponent with getValues() returning new Date() objects',
+                getValues: (): [string, Date, Date] => ['a', new Date(), new Date()],
+            },
+        })
+    ),
 ];
 
 describe('Catching issues', () => {
