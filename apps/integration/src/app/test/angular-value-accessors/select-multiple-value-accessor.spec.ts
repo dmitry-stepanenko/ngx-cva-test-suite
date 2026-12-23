@@ -5,6 +5,7 @@ import { Component, ElementRef, ViewChild } from '@angular/core';
 import { CustomSelectMultipleControlValueAccessor } from './support/standard-value-accessors-directives';
 
 @Component({
+    standalone: false,
     template: ` <select multiple customSelectMultipleValueAccessor #ctrl>
         <option value="a">First</option>
         <option value="b">Second</option>

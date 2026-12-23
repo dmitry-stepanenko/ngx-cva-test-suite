@@ -2,3 +2,6 @@
 
 /dist
 /coverage
+/.nx
+/.angular
+package-lock.json

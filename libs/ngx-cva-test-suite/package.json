@@ -32,5 +32,10 @@
     },
     "dependencies": {
         "tslib": "^2.3.0"
-    }
+    },
+    "main": "cjs/index.js",
+    "module": "esm2015/index.js",
+    "es2015": "esm2015/index.js",
+    "typings": "index.d.ts",
+    "sideEffects": false
 }

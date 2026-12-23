@@ -1,4 +1,4 @@
-import { NgModule } from '@angular/core';
+import { NgModule, provideZoneChangeDetection } from '@angular/core';
 import { ReactiveFormsModule } from '@angular/forms';
 import { BrowserModule } from '@angular/platform-browser';
 
@@ -8,7 +8,7 @@ import { ControlsModule } from './controls/controls.module';
 @NgModule({
     declarations: [AppComponent],
     imports: [BrowserModule, ControlsModule, ReactiveFormsModule],
-    providers: [],
+    providers: [provideZoneChangeDetection()],
     bootstrap: [AppComponent],
 })
 export class AppModule {}

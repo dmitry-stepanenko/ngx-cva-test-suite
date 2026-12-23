@@ -8,10 +8,10 @@ It provides various configurations, that allows even the most non-standard compo
 
 Among the main features:
 
--   ensures the correct amount of calls for the `onChange` function _(incorrect usage may result in extra emissions of `valueChanges` of formControl)_
--   ensures correct triggering of `onTouched` function _(is needed for `touched` state of the control and `updateOn: 'blur'` [strategy](https://angular.io/api/forms/AbstractControl#updateOn) to function properly)_
--   ensures that no extra emissions are present when control is disabled
--   checks for control to be resettable using `AbstractControl.reset()`
+- ensures the correct amount of calls for the `onChange` function _(incorrect usage may result in extra emissions of `valueChanges` of formControl)_
+- ensures correct triggering of `onTouched` function _(is needed for `touched` state of the control and `updateOn: 'blur'` [strategy](https://angular.io/api/forms/AbstractControl#updateOn) to function properly)_
+- ensures that no extra emissions are present when control is disabled
+- checks for control to be resettable using `AbstractControl.reset()`
 
 In the repository you can also [find few simple CVA components](https://github.com/dmitry-stepanenko/ngx-cva-test-suite/tree/master/apps/integration/src/app/controls), that are configured properly along with `ngx-cva-test-suite` setup for them.
 

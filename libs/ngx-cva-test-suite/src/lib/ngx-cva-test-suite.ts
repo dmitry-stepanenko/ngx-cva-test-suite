@@ -1,4 +1,4 @@
-import { ComponentFixture, fakeAsync, flush, TestBed, tick, waitForAsync } from '@angular/core/testing';
+import { ComponentFixture, fakeAsync, flush, TestBed, tick } from '@angular/core/testing';
 import { ControlValueAccessor } from '@angular/forms';
 import { CVATestConfig, CVAComponentType, CVATestSteps } from './models/test-config.models';
 import { By } from '@angular/platform-browser';
@@ -54,12 +54,11 @@ export function runValueAccessorTests<T extends ControlValueAccessor, H = T>(con
         let onTouchedSpy: CompatibleSpy;
         let setDisabledStateSpy: CompatibleSpy;
 
-        beforeEach(
-            waitForAsync(() => {
-                TestBed.configureTestingModule(config.testModuleMetadata);
-                TestBed.compileComponents();
-            })
-        );
+        // Not "waitForAsync": with a recent zone.js it never finishes after a "fakeAsync" test failed in Jest.
+        beforeEach(async () => {
+            TestBed.configureTestingModule(config.testModuleMetadata);
+            await TestBed.compileComponents();
+        });
 
         beforeEach(() => {
             if (config.hostTemplate) {

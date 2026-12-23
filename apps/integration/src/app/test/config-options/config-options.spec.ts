@@ -1,7 +1,7 @@
 import { Component, HostBinding, HostListener } from '@angular/core';
 import { ComponentFixture } from '@angular/core/testing';
 import { ControlValueAccessor } from '@angular/forms';
-import { CVATestSteps, runValueAccessorTests } from 'ngx-cva-test-suite';
+import { CVATestConfig, CVATestSteps, runValueAccessorTests } from 'ngx-cva-test-suite';
 import { mockConfig, mockMetadata, MockValueAccessorComponent } from '../support/mock-value-accessor';
 
 /** Ignores values until "additionalSetup" marks it ready, so the tests pass only if the setup ran first. */
@@ -90,7 +90,7 @@ runValueAccessorTests(
 );
 
 /** Implements ControlValueAccessor without the optional "setDisabledState()". */
-@Component({ selector: 'lib-no-disabled-state', template: '' })
+@Component({ standalone: false, selector: 'lib-no-disabled-state', template: '' })
 class NoDisabledStateComponent implements ControlValueAccessor {
     value: unknown = null;
 
@@ -231,10 +231,20 @@ describe('suite name', () => {
     });
 });
 
+/** Reads the message itself: Jest 30 has no "toThrowError", and Jasmine's "toThrow" does not match messages. */
+function configError(config: CVATestConfig<MockValueAccessorComponent>): string {
+    try {
+        runValueAccessorTests(config);
+    } catch (error) {
+        return (error as Error).message;
+    }
+    return '';
+}
+
 describe('config validation', () => {
     it('requires "nativeControlSelector" when "supportsOnBlur" is set', () => {
         const config = mockConfig(MockValueAccessorComponent, { nativeControlSelector: undefined });
-        expect(() => runValueAccessorTests(config)).toThrowError(/nativeControlSelector/);
+        expect(configError(config)).toMatch(/nativeControlSelector/);
     });
 
     it('rejects "includeSteps" together with "excludeSteps"', () => {
@@ -242,7 +252,7 @@ describe('config validation', () => {
             includeSteps: [CVATestSteps.ValueSetExternally],
             excludeSteps: [CVATestSteps.OnBlurSupport],
         });
-        expect(() => runValueAccessorTests(config)).toThrowError(/includeSteps/);
+        expect(configError(config)).toMatch(/includeSteps/);
     });
 
     it('rejects a config that leaves no step to test', () => {
@@ -250,6 +260,6 @@ describe('config validation', () => {
             includeSteps: [CVATestSteps.ValueChangedInternally],
             internalValueChangeSetter: null,
         });
-        expect(() => runValueAccessorTests(config)).toThrowError(/No step left to test/);
+        expect(configError(config)).toMatch(/No step left to test/);
     });
 });

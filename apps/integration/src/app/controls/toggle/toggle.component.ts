@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, ChangeDetectorRef, Component, forwardRef, Input, Renderer2 } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, forwardRef, Input } from '@angular/core';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 
 let UNIQUE_ID = 0;
@@ -12,6 +12,7 @@ const COUNTER_CONTROL_ACCESSOR = {
 // initial implementation has been taken from https://codepen.io/xirclebox/pen/wvGmjbV
 
 @Component({
+    standalone: false,
     selector: 'lib-toggle',
     templateUrl: './toggle.component.html',
     styleUrls: ['./toggle.component.scss'],

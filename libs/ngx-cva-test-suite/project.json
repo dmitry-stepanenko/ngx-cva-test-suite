@@ -1,0 +1,14 @@
+{
+    "name": "ngx-cva-test-suite",
+    "$schema": "../../node_modules/nx/schemas/project-schema.json",
+    "projectType": "library",
+    "sourceRoot": "libs/ngx-cva-test-suite/src",
+    "tags": ["type:lib"],
+    "targets": {
+        "build": {
+            "command": "node libs/ngx-cva-test-suite/build.mjs",
+            "outputs": ["{workspaceRoot}/dist/libs/ngx-cva-test-suite"]
+        },
+        "lint": { "command": "eslint libs/ngx-cva-test-suite" }
+    }
+}
