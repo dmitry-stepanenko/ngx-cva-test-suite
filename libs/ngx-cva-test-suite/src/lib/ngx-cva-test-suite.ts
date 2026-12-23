@@ -79,7 +79,11 @@ export function runValueAccessorTests<T extends ControlValueAccessor, H = T>(con
                     if (isPromiseLike(result)) {
                         // a rejecting setup would only time out; jest-circus's "done" has no "fail", it takes the error
                         const doneFn = done as unknown as { (error: unknown): void; fail?: (error: unknown) => void };
-                        result.then(undefined, (error: unknown) => (doneFn.fail ? doneFn.fail(error) : doneFn(error)));
+                        result.then(undefined, (error: unknown) => {
+                            // a falsy argument would count as success
+                            const reason = error || new Error(`"additionalSetup" rejected with "${error}"`);
+                            doneFn.fail ? doneFn.fail(reason) : doneFn(reason);
+                        });
                     }
                 });
             } else {

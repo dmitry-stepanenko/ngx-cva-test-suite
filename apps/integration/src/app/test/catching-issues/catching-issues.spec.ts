@@ -272,6 +272,19 @@ const expectedFailures: ExpectedFailure[] = [
             },
         },
     },
+    // jest-circus's "done" has no "fail": it takes the error itself, and a falsy one as success.
+    ...[new Error('rejected without done.fail'), undefined, null, ''].map((reason) => ({
+        component: MockValueAccessorComponent,
+        step: CVATestSteps.InitializationIsDoneProperly,
+        error: reason ? /rejected without done\.fail/ : new RegExp(`"additionalSetup" rejected with "${reason}"`),
+        overrides: {
+            name: `MockValueAccessorComponent with an additionalSetup rejecting with "${reason}" when done has no fail`,
+            additionalSetup: (_fixture: unknown, done: () => void) => {
+                delete (done as Partial<ReturnType<typeof asDoneCallback>>).fail;
+                return Promise.reject(reason);
+            },
+        },
+    })),
     {
         component: MockValueAccessorComponent,
         step: CVATestSteps.InitializationIsDoneProperly,
