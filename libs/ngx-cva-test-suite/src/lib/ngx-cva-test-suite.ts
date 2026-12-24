@@ -56,6 +56,10 @@ const WAIT = Symbol('wait');
 const WAIT_FOR_LATE_CALLS = Symbol('waitForLateCalls');
 /** WAIT steps plus the WAIT_FOR_LATE_CALLS step in the longest test. */
 const MAX_WAITS_PER_TEST = 5;
+/** With a longer "customDelay", the waits of one test take over half of the runner's default timeout. */
+const MAX_DELAY_WITHOUT_TIMEOUT = 500;
+/** How far fake timers are advanced at once, while a Promise is pending. */
+const SETTLE_STEP = 10;
 
 /** A test body shared by both suites. Yields a wait step, or a value to settle, such as a Promise. */
 type TestBody = () => Generator<unknown, void, undefined>;
@@ -63,7 +67,8 @@ type TestBody = () => Generator<unknown, void, undefined>;
 interface TestDriver {
     /** Appended to the describe title, so reports tell the two suites apart. */
     readonly titleSuffix: string;
-    whenStable(fixture: ComponentFixture<unknown>, delay: number, resolver: TestRunnerResolver): Promise<unknown>;
+    /** Waits for a Promise from a setup hook. */
+    settle(promise: PromiseLike<unknown>, resolver: TestRunnerResolver): PromiseLike<unknown>;
     toTestFn(body: TestBody, delay: number, resolver: TestRunnerResolver): () => any;
     /** Timeout passed to "it", or undefined for the runner's default. */
     timeout(delay: number, resolver: TestRunnerResolver): number | undefined;
@@ -71,7 +76,7 @@ interface TestDriver {
 
 const fakeAsyncDriver: TestDriver = {
     titleSuffix: '',
-    whenStable: (fixture) => fixture.whenStable(),
+    settle: (promise) => promise,
     toTestFn: (body, delay) =>
         fakeAsync(() => {
             for (const step of body()) {
@@ -83,16 +88,36 @@ const fakeAsyncDriver: TestDriver = {
 
 const realTimeDriver: TestDriver = {
     titleSuffix: ' (zoneless)',
-    // Angular waits with "queueMicrotask", which never runs until fake timers are advanced.
-    whenStable: (fixture, delay, resolver) => Promise.all([fixture.whenStable(), resolver.advanceFakeTimers(delay)]),
+    settle,
     toTestFn: (body, delay, resolver) => async () => {
         for (const step of body()) {
-            await (step === WAIT || step === WAIT_FOR_LATE_CALLS ? wait(delay, resolver) : step);
+            if (step === WAIT || step === WAIT_FOR_LATE_CALLS) {
+                await wait(delay, resolver);
+            } else if (isPromiseLike(step)) {
+                await settle(step, resolver);
+            }
         }
     },
-    // Waits cost real time, so a large "customDelay" would otherwise hit the runner's default timeout.
-    timeout: (delay, resolver) => resolver.getDefaultTimeout() + MAX_WAITS_PER_TEST * delay,
+    // It overrides the project's own timeout, so only when the waits would use up most of the default one.
+    timeout: (delay, resolver) =>
+        delay > MAX_DELAY_WITHOUT_TIMEOUT ? resolver.getDefaultTimeout() + MAX_WAITS_PER_TEST * delay : undefined,
 };
+
+/** Awaits a Promise. Fake timers, if installed, are advanced until it settles: nothing else would run them. */
+async function settle(promise: PromiseLike<unknown>, resolver: TestRunnerResolver): Promise<unknown> {
+    let settled = false;
+    const markSettled = () => {
+        settled = true;
+    };
+    promise.then(markSettled, markSettled);
+    // Starts with 0ms: a Promise that needs no timers must not use up those the test should catch.
+    for (let time = 0; !settled && time <= resolver.getDefaultTimeout(); time += SETTLE_STEP) {
+        if (!(await resolver.advanceFakeTimers(time === 0 ? 0 : SETTLE_STEP))) {
+            break;
+        }
+    }
+    return promise;
+}
 
 async function wait(ms: number, resolver: TestRunnerResolver): Promise<void> {
     if (await resolver.advanceFakeTimers(ms)) {
@@ -148,16 +173,19 @@ function defineValueAccessorTests<T extends ControlValueAccessor, H = T>(
             const usesDone = config.additionalSetup.length >= 2;
             if (usesDone && testRunnerResolver.testRunnerType === TestRunnerType.Vitest) {
                 // Vitest has no "done": it would pass its test context instead.
-                beforeEach(
-                    () =>
-                        new Promise<void>((resolve, reject) => {
-                            const done = (error?: unknown) => (error ? reject(error) : resolve());
-                            const result: unknown = config.additionalSetup!(fixture, done);
-                            if (isPromiseLike(result)) {
-                                result.then(undefined, reject);
-                            }
-                        })
-                );
+                beforeEach(() => {
+                    const finished = new Promise<void>((resolve, reject) => {
+                        // in a microtask, so an error thrown right after "done()" still fails the setup
+                        const done = (error?: unknown) => {
+                            Promise.resolve().then(() => (error ? reject(error) : resolve()));
+                        };
+                        const result: unknown = config.additionalSetup!(fixture, done);
+                        if (isPromiseLike(result)) {
+                            result.then(undefined, reject);
+                        }
+                    });
+                    return driver.settle(finished, testRunnerResolver);
+                });
             } else if (usesDone) {
                 // The runner's own "done": errors, "done.fail" and repeated calls behave as that runner defines.
                 beforeEach((done) => {
@@ -176,7 +204,7 @@ function defineValueAccessorTests<T extends ControlValueAccessor, H = T>(
                 beforeEach(() => {
                     const result: unknown = config.additionalSetup!(fixture, () => undefined);
                     // any other returned value was ignored before, so it is not handed to the runner
-                    return isPromiseLike(result) ? result : undefined;
+                    return isPromiseLike(result) ? driver.settle(result, testRunnerResolver) : undefined;
                 });
             }
         }
@@ -185,7 +213,7 @@ function defineValueAccessorTests<T extends ControlValueAccessor, H = T>(
             // defining componentInstance after "additionalSetup",
             // because "detectChanges()" should not be called before it
             fixture.detectChanges();
-            await driver.whenStable(fixture, delay, testRunnerResolver);
+            await driver.settle(fixture.whenStable(), testRunnerResolver);
             componentInstance = config.hostTemplate
                 ? config.hostTemplate.getTestingComponent(fixture)
                 : (fixture.componentInstance as any);

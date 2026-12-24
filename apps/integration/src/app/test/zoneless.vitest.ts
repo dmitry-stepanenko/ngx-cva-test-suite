@@ -1,4 +1,4 @@
-import { Component } from '@angular/core';
+import { Component, inject, PendingTasks } from '@angular/core';
 import { CVATestSteps, runZonelessValueAccessorTests } from 'ngx-cva-test-suite';
 import { describe, vi } from 'vitest';
 import { mockConfig, mockMetadata, MockValueAccessorComponent } from './support/mock-value-accessor';
@@ -35,36 +35,42 @@ class LateOnChangeComponent extends MockValueAccessorComponent {
     }
 }
 
-it('runs without zone.js', () => {
-    expect('Zone' in globalThis).toBe(false);
+/** Unstable until its own timer fires, so "whenStable()" has to wait for longer than "customDelay". */
+@Component(mockMetadata(() => SlowInitComponent))
+class SlowInitComponent extends MockValueAccessorComponent {
+    constructor() {
+        super();
+        setTimeout(inject(PendingTasks).add(), LATE_MS);
+    }
+}
+
+@Component(mockMetadata(() => ChangesAfterInitComponent))
+class ChangesAfterInitComponent extends MockValueAccessorComponent {
+    constructor() {
+        super();
+        setTimeout(() => this.onChange('initial'), DEFER_MS);
+    }
+}
+
+const setupWithDone = mockConfig(NeedsSetupComponent, {
+    name: 'additionalSetup that calls done later',
+    additionalSetup: (fixture, done) => {
+        setTimeout(() => {
+            fixture.componentInstance.ready = true;
+            done();
+        }, DEFER_MS);
+    },
 });
 
-runZonelessValueAccessorTests(mockConfig(MockValueAccessorComponent));
-runZonelessValueAccessorTests(mockConfig(DeferredComponent));
+const setupWithPromise = mockConfig(NeedsSetupComponent, {
+    name: 'additionalSetup that returns a Promise',
+    additionalSetup: async (fixture) => {
+        await new Promise((resolve) => setTimeout(resolve, DEFER_MS));
+        fixture.componentInstance.ready = true;
+    },
+});
 
-runZonelessValueAccessorTests(
-    mockConfig(NeedsSetupComponent, {
-        name: 'additionalSetup that calls done later',
-        additionalSetup: (fixture, done) => {
-            setTimeout(() => {
-                fixture.componentInstance.ready = true;
-                done();
-            }, DEFER_MS);
-        },
-    })
-);
-
-runZonelessValueAccessorTests(
-    mockConfig(NeedsSetupComponent, {
-        name: 'additionalSetup that returns a Promise',
-        additionalSetup: async (fixture) => {
-            await new Promise((resolve) => setTimeout(resolve, DEFER_MS));
-            fixture.componentInstance.ready = true;
-        },
-    })
-);
-
-describe("with Vitest's fake timers installed", () => {
+function useFakeTimers() {
     beforeEach(() => {
         // "queueMicrotask" is not faked by default, and Angular's "whenStable()" relies on it
         vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'queueMicrotask'] });
@@ -73,11 +79,27 @@ describe("with Vitest's fake timers installed", () => {
     afterEach(() => {
         vi.useRealTimers();
     });
+}
 
-    runZonelessValueAccessorTests(mockConfig(DeferredComponent, { name: 'deferred onChange on fake timers' }));
+it('runs without zone.js', () => {
+    expect('Zone' in globalThis).toBe(false);
 });
 
-// Each one breaks a case that passes above. Vitest passes the option on to the suite's own tests.
+runZonelessValueAccessorTests(mockConfig(MockValueAccessorComponent));
+runZonelessValueAccessorTests(mockConfig(DeferredComponent));
+runZonelessValueAccessorTests(setupWithDone);
+runZonelessValueAccessorTests(setupWithPromise);
+
+describe("with Vitest's fake timers installed", () => {
+    useFakeTimers();
+
+    runZonelessValueAccessorTests(mockConfig(DeferredComponent));
+    runZonelessValueAccessorTests(mockConfig(SlowInitComponent));
+    runZonelessValueAccessorTests(setupWithDone);
+    runZonelessValueAccessorTests(setupWithPromise);
+});
+
+// Vitest passes the option on to the suite's own tests.
 describe('expected failures', { fails: true }, () => {
     const includeSteps = [CVATestSteps.ValueSetExternally];
 
@@ -93,9 +115,31 @@ describe('expected failures', { fails: true }, () => {
 
     runZonelessValueAccessorTests(
         mockConfig(MockValueAccessorComponent, {
+            name: 'additionalSetup that throws after calling done',
+            includeSteps,
+            additionalSetup: (_fixture, done) => {
+                done();
+                throw new Error('setup failed');
+            },
+        })
+    );
+
+    runZonelessValueAccessorTests(
+        mockConfig(MockValueAccessorComponent, {
             name: 'additionalSetup that returns a rejected Promise',
             includeSteps,
             additionalSetup: () => Promise.reject(new Error('setup failed')),
         })
     );
+
+    describe('on fake timers', () => {
+        useFakeTimers();
+
+        runZonelessValueAccessorTests(mockConfig(ChangesAfterInitComponent, { includeSteps }));
+    });
+
+    // The three waits of this step take 300ms.
+    describe("with the project's own timeout", { timeout: 200 }, () => {
+        runZonelessValueAccessorTests(mockConfig(MockValueAccessorComponent, { name: 'too slow', includeSteps }));
+    });
 });

@@ -4,6 +4,7 @@ import { CounterControlComponent } from './../../controls/counter/counter.compon
 import { mockConfig, mockMetadata, MockValueAccessorComponent } from '../support/mock-value-accessor';
 import {
     checkCVATestStepToFail,
+    EXTRA_CALL,
     MISSING_CALL,
     UNEXPECTED_CALLS,
     WRONG_CALL_ARGS,
@@ -138,6 +139,14 @@ class StaleInternalChangeComponent extends MockValueAccessorComponent {
     }
 }
 
+@Component(mockMetadata(() => RepeatedInternalChangeComponent))
+class RepeatedInternalChangeComponent extends MockValueAccessorComponent {
+    setValueInternally(value: unknown) {
+        super.setValueInternally(value);
+        this.onChange(value);
+    }
+}
+
 @Component(mockMetadata(() => UnappliedInternalChangeComponent))
 class UnappliedInternalChangeComponent extends MockValueAccessorComponent {
     setValueInternally(value: unknown) {
@@ -238,6 +247,7 @@ const expectedFailures: ExpectedFailure[] = [
     { component: IgnoresWriteWhileDisabledComponent, step: CVATestSteps.SettingDisabledState, error: WRONG_VALUE },
     { component: SilentInternalChangeComponent, step: CVATestSteps.ValueChangedInternally, error: WRONG_CALL_ARGS },
     { component: StaleInternalChangeComponent, step: CVATestSteps.ValueChangedInternally, error: WRONG_CALL_ARGS },
+    { component: RepeatedInternalChangeComponent, step: CVATestSteps.ValueChangedInternally, error: EXTRA_CALL },
     { component: UnappliedInternalChangeComponent, step: CVATestSteps.ValueChangedInternally, error: WRONG_VALUE },
     { component: TouchesOnInternalChangeComponent, step: CVATestSteps.ValueChangedInternally, error: UNEXPECTED_CALLS },
     {

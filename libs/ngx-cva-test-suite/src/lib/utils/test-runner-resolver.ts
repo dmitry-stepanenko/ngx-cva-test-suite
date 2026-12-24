@@ -52,7 +52,7 @@ export class TestRunnerResolver {
     }
 
     /**
-     * Ensure that a mock function is called with specific arguments on an nth call.
+     * Ensure that the nth call of a mock function is its last one so far, and has specific arguments.
      *
      * Jasmine doesn't have the "toHaveBeenNthCalledWith" matcher.
      * This function replaces it for Jasmine and calls existing "toHaveBeenNthCalledWith" for Jest and Vitest.
@@ -64,6 +64,7 @@ export class TestRunnerResolver {
     expectToHaveBeenNthCalledWith(spyFn: CompatibleSpy, nthCall: number, params: any[]) {
         if (this.testRunnerType === TestRunnerType.Jest || this.testRunnerType === TestRunnerType.Vitest) {
             (<any>expect(spyFn)).toHaveBeenNthCalledWith(nthCall, ...params);
+            expect(spyFn).toHaveBeenCalledTimes(nthCall);
         } else {
             const nthCallArgs = (spyFn as jasmine.Spy).calls.argsFor(nthCall - 1);
             expect(spyFn).toHaveBeenCalledTimes(nthCall);
@@ -105,7 +106,9 @@ export class TestRunnerResolver {
                 if (!vi.isFakeTimers?.()) {
                     return false;
                 }
-                await (vi.advanceTimersByTimeAsync ? vi.advanceTimersByTimeAsync(ms) : vi.advanceTimersByTime(ms));
+                await (vi.advanceTimersByTimeAsync
+                    ? vi.advanceTimersByTimeAsync(ms)
+                    : advanceInSteps(ms, (step) => vi.advanceTimersByTime(step)));
                 return true;
 
             case TestRunnerType.Jest:
@@ -115,14 +118,14 @@ export class TestRunnerResolver {
                 }
                 await (jest.advanceTimersByTimeAsync
                     ? jest.advanceTimersByTimeAsync(ms)
-                    : jest.advanceTimersByTime(ms));
+                    : advanceInSteps(ms, (step) => jest.advanceTimersByTime(step)));
                 return true;
 
             case TestRunnerType.Jasmine:
                 if (setTimeout === setTimeoutAtLoad) {
                     return false;
                 }
-                jasmine.clock().tick(ms);
+                await advanceInSteps(ms, (step) => jasmine.clock().tick(step));
                 return true;
         }
     }
@@ -144,5 +147,14 @@ export class TestRunnerResolver {
         }
 
         throw new Error('Could not identify test environment. Expected to get either "vitest", "jest" or "jasmine"');
+    }
+}
+
+/** For synchronous clocks: Promise callbacks, which may set further timers, run only between the steps. */
+async function advanceInSteps(ms: number, advance: (ms: number) => void): Promise<void> {
+    advance(0);
+    for (let time = 0; time < ms; time++) {
+        await Promise.resolve();
+        advance(1);
     }
 }

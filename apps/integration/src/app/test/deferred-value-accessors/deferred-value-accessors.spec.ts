@@ -102,6 +102,26 @@ const timerDeferredConfig: CVATestConfig<TimerDeferredComponent> = {
     getComponentValue: (fixture) => fixture.componentInstance.value,
 };
 
+/** Takes two timers, the second one set from a Promise callback. */
+const timerChainConfig: CVATestConfig<TimerDeferredComponent> = {
+    ...timerDeferredConfig,
+    name: 'CVA changed after a timer, a promise and a timer',
+    internalValueChangeSetter: (fixture, value) => {
+        setTimeout(() => Promise.resolve().then(() => fixture.componentInstance.setValueInternally(value)), 20);
+    },
+};
+
+/** The change starts from a timer that only the returned Promise tells about. */
+const timerPromiseConfig: CVATestConfig<TimerDeferredComponent> = {
+    ...timerDeferredConfig,
+    name: 'internalValueChangeSetter returning a Promise that needs a timer',
+    internalValueChangeSetter: async (fixture, value) => {
+        // longer than "customDelay"
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        fixture.componentInstance.setValueInternally(value);
+    },
+};
+
 const promiseDeferredConfig: CVATestConfig<PromiseDeferredComponent> = {
     name: 'CVA deferring onChange with a promise',
     component: PromiseDeferredComponent,
@@ -134,5 +154,7 @@ describe("with the runner's fake timers installed", () => {
         }
     });
 
-    runZonelessValueAccessorTests({ ...timerDeferredConfig, name: `${timerDeferredConfig.name}, on fake timers` });
+    [timerDeferredConfig, timerChainConfig, timerPromiseConfig].forEach((config) => {
+        runZonelessValueAccessorTests({ ...config, name: `${config.name}, on fake timers` });
+    });
 });

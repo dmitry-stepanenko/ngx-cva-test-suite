@@ -94,5 +94,14 @@ describe('TestRunnerResolver', () => {
             spy('a');
             new TestRunnerResolver(TestRunnerType.Jest).expectToHaveBeenNthCalledWith(spy as any, 1, ['a']);
         });
+
+        it.each([TestRunnerType.Jest, TestRunnerType.Vitest])('rejects calls after the nth one (runner %s)', (type) => {
+            const spy = jest.fn();
+            spy('a');
+            spy('a');
+            expect(() => new TestRunnerResolver(type).expectToHaveBeenNthCalledWith(spy as any, 1, ['a'])).toThrow(
+                /Expected number of calls: .*1/
+            );
+        });
     });
 });

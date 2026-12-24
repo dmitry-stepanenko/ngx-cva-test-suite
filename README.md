@@ -59,10 +59,10 @@ runZonelessValueAccessorTests({
 The tests are the same. What changes is how they wait:
 
 - `customDelay` is waited in real time. No fake clock flushes pending timers, so `customDelay` must cover any delay before your component calls `onChange`, such as a `debounceTime`.
-- If the test runner's fake timers are installed (`vi.useFakeTimers()`, Jest's modern fake timers or `jasmine.clock().install()`), the suite advances them instead of waiting.
+- If the test runner's fake timers are installed (`vi.useFakeTimers()`, Jest's modern fake timers or `jasmine.clock().install()`), the suite advances them instead of waiting, also while a returned Promise is pending. It does not do so for `additionalSetup` that uses `done` in Jest or Jasmine: return a Promise there.
 - Callbacks must not call `tick()` or `flush()`. If `internalValueChangeSetter` starts async work, return its Promise and the suite awaits it.
 - Tests that expect no `onChange` wait one more `customDelay` at the end, and fail if a late call arrives. Calls later than that are not caught.
-- Each test's timeout is the runner's default (5 seconds for Jest and Vitest) plus five times `customDelay`.
+- If `customDelay` is over 500ms, each test gets a timeout of 5 seconds (in Jasmine, your configured timeout) plus five times `customDelay`. Otherwise your project's own timeout applies.
 
 With the default `customDelay` of 100ms, the waits add up to about 1.2 seconds per component. If your component does not defer anything, a smaller `customDelay` is safe.
 
