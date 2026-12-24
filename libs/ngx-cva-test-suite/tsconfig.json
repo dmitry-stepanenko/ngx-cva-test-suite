@@ -3,22 +3,8 @@
     "files": [],
     "include": [],
     "references": [
-        {
-            "path": "./tsconfig.lib.json"
-        },
-        {
-            "path": "./tsconfig.lib.prod.json"
-        }
-    ],
-    "compilerOptions": {
-        "forceConsistentCasingInFileNames": true,
-        "strict": true,
-        "noImplicitReturns": true,
-        "noFallthroughCasesInSwitch": true
-    },
-    "angularCompilerOptions": {
-        "strictInjectionParameters": true,
-        "strictInputAccessModifiers": true,
-        "strictTemplates": true
-    }
+        { "path": "./tsconfig.lib.json" },
+        { "path": "./tsconfig.lib.cjs.json" },
+        { "path": "./tsconfig.spec.json" }
+    ]
 }

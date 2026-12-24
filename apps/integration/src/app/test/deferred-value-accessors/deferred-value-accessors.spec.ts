@@ -6,6 +6,7 @@ import { runValueAccessorTests } from 'ngx-cva-test-suite';
 const DEFER_MS = 50;
 
 @Component({
+    standalone: false,
     selector: 'lib-timer-deferred',
     template: `{{ value }}`,
     changeDetection: ChangeDetectionStrategy.OnPush,
@@ -49,6 +50,7 @@ class TimerDeferredComponent implements ControlValueAccessor {
 }
 
 @Component({
+    standalone: false,
     selector: 'lib-promise-deferred',
     template: `{{ value }}`,
     changeDetection: ChangeDetectionStrategy.OnPush,

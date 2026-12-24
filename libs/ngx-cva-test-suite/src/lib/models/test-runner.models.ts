@@ -4,4 +4,5 @@ export enum TestRunnerType {
     Vitest = 3,
 }
 
-export type CompatibleSpy = jasmine.Spy;
+/** A Jest or Jasmine spy. Structural, so the published types do not depend on either runner's typings. */
+export type CompatibleSpy = (...args: any[]) => any;

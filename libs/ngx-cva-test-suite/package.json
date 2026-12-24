@@ -3,7 +3,7 @@
     "description": "Standardise your custom UI form components with ControlValueAccessor Test Suite",
     "author": "Dmitriy Stepanenko",
     "license": "MIT",
-    "version": "2.0.1",
+    "version": "0.0.0",
     "repository": {
         "type": "git",
         "url": "https://github.com/dmitry-stepanenko/ngx-cva-test-suite"
@@ -32,5 +32,10 @@
     },
     "dependencies": {
         "tslib": "^2.3.0"
-    }
+    },
+    "main": "cjs/index.js",
+    "module": "esm2015/index.js",
+    "es2015": "esm2015/index.js",
+    "typings": "index.d.ts",
+    "sideEffects": false
 }

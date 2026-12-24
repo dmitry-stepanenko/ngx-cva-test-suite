@@ -1,0 +1,17 @@
+{
+    "name": "ngx-cva-test-suite",
+    "$schema": "../../node_modules/nx/schemas/project-schema.json",
+    "projectType": "library",
+    "sourceRoot": "libs/ngx-cva-test-suite/src",
+    "tags": ["type:lib"],
+    "targets": {
+        "build": {
+            "command": "node libs/ngx-cva-test-suite/build.mjs",
+            "inputs": ["production", "{workspaceRoot}/LICENSE"],
+            "outputs": ["{workspaceRoot}/dist/libs/ngx-cva-test-suite"]
+        },
+        "test": { "command": "jest -c libs/ngx-cva-test-suite/jest.config.js" },
+        "lint": { "command": "eslint libs/ngx-cva-test-suite" },
+        "nx-release-publish": { "options": { "packageRoot": "dist/libs/ngx-cva-test-suite" } }
+    }
+}

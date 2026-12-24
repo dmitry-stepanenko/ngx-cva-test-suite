@@ -1,0 +1,19 @@
+{
+    // Type-checks the published typings with the oldest supported TypeScript, so "skipLibCheck" stays off.
+    "compilerOptions": {
+        "target": "es2015",
+        "module": "esnext",
+        "moduleResolution": "node",
+        "strict": true,
+        "noEmit": true,
+        "skipLibCheck": false,
+        "types": [],
+        "lib": ["es2018", "dom"],
+        "baseUrl": ".",
+        "paths": {
+            "ngx-cva-test-suite": ["../../dist/libs/ngx-cva-test-suite"],
+            "*": ["node_modules/*"]
+        }
+    },
+    "include": ["types"]
+}

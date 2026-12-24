@@ -5,6 +5,7 @@ import { Component, ElementRef, ViewChild } from '@angular/core';
 import { CustomSelectControlValueAccessor } from './support/standard-value-accessors-directives';
 
 @Component({
+    standalone: false,
     template: ` <select customSelectValueAccessor #ctrl>
         <option value="1">First</option>
         <option value="2">Second</option>

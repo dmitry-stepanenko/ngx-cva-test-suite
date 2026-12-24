@@ -1,14 +1,16 @@
 {
     "extends": "./tsconfig.json",
     "compilerOptions": {
-        "outDir": "../../dist/out-tsc",
-        "target": "es2015",
+        "rootDir": "src",
+        "outDir": "../../dist/libs/ngx-cva-test-suite/esm2015",
         "declaration": true,
-        "declarationMap": true,
+        "declarationDir": "../../dist/libs/ngx-cva-test-suite",
         "inlineSources": true,
-        "types": ["jasmine"],
-        "lib": ["dom", "es2018"]
+        // Also turns async/await into Promises, which fakeAsync can control.
+        "target": "es2015",
+        "lib": ["es2018", "dom"],
+        "types": ["jasmine"]
     },
-    "exclude": [],
-    "include": ["**/*.ts"]
+    "include": ["src/**/*.ts"],
+    "exclude": ["src/**/*.spec.ts"]
 }

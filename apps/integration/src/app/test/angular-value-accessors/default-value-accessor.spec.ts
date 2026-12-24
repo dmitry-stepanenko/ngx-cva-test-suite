@@ -4,6 +4,7 @@ import { runValueAccessorTests } from 'ngx-cva-test-suite';
 import { Component, ElementRef, ViewChild } from '@angular/core';
 
 @Component({
+    standalone: false,
     template: `<input type="text" ngDefaultControl #ctrl />`,
 })
 export class CVAWrapperComponent {

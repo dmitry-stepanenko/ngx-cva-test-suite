@@ -1,41 +1,43 @@
 {
-    "npmScope": "ngx-cva-test-suite",
-    "affected": {
-        "defaultBase": "master"
-    },
-    "implicitDependencies": {
-        "package.json": {
-            "dependencies": "*",
-            "devDependencies": "*"
-        },
-        ".eslintrc.json": "*"
-    },
-    "tasksRunnerOptions": {
-        "default": {
-            "runner": "@nrwl/workspace/tasks-runners/default",
-            "options": {
-                "cacheableOperations": ["build", "lint", "test", "e2e"]
-            }
-        }
-    },
-    "targetDependencies": {
-        "build": [
-            {
-                "target": "build",
-                "projects": "dependencies"
-            }
+    "$schema": "./node_modules/nx/schemas/nx-schema.json",
+    "defaultBase": "master",
+    "defaultProject": "integration",
+    "namedInputs": {
+        "default": ["{projectRoot}/**/*", "sharedGlobals"],
+        "production": [
+            "default",
+            "!{projectRoot}/**/*.spec.ts",
+            "!{projectRoot}/tsconfig.spec*.json",
+            "!{projectRoot}/{eslint.config,jest.config,karma.conf}.*",
+            "!{projectRoot}/src/test-setup.ts"
+        ],
+        "sharedGlobals": [
+            "{workspaceRoot}/tsconfig.base.json",
+            "{workspaceRoot}/package-lock.json",
+            { "runtime": "node -v" }
         ]
     },
-    "projects": {
-        "integration": {
-            "tags": []
+    "targetDefaults": {
+        "build": { "cache": true, "inputs": ["production", "^production"] },
+        "test": { "cache": true, "inputs": ["default", "^production"] },
+        "test-karma": { "cache": true, "inputs": ["default", "^production"] },
+        "lint": { "cache": true, "inputs": ["default", "{workspaceRoot}/eslint.config.mjs"] }
+    },
+    "release": {
+        "projects": ["ngx-cva-test-suite"],
+        "releaseTag": { "pattern": "v{version}" },
+        "version": {
+            "specifierSource": "conventional-commits",
+            "currentVersionResolver": "git-tag",
+            "manifestRootsToUpdate": ["dist/{projectRoot}"]
         },
-        "integration-e2e": {
-            "tags": [],
-            "implicitDependencies": ["integration"]
-        },
-        "ngx-cva-test-suite": {
-            "tags": ["type:lib"]
+        "changelog": {
+            "workspaceChangelog": {
+                "file": false,
+                "createRelease": "github",
+                "renderOptions": { "authors": false }
+            }
         }
-    }
+    },
+    "analytics": false
 }
