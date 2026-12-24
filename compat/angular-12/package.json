@@ -5,11 +5,13 @@
     "scripts": {
         "postinstall": "ngcc --properties main",
         "test": "jest",
+        "test-karma": "karma start",
         "typecheck": "tsc -p tsconfig.json"
     },
     "nx": {
         "includedScripts": [
             "test",
+            "test-karma",
             "typecheck"
         ]
     },
@@ -24,8 +26,14 @@
         "@angular/platform-browser-dynamic": "12.0.0",
         "@types/jest": "26.0.24",
         "@types/node": "14.14.33",
+        "esbuild": "0.28.2",
+        "jasmine-core": "3.7.1",
         "jest": "27.0.3",
         "jest-preset-angular": "9.0.7",
+        "karma": "6.4.4",
+        "karma-chrome-launcher": "3.2.0",
+        "karma-jasmine": "4.0.1",
+        "reflect-metadata": "0.1.14",
         "rxjs": "6.6.7",
         "ts-jest": "27.0.3",
         "tslib": "2.3.0",

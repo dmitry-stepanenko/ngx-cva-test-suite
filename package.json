@@ -9,7 +9,7 @@
         "test": "nx run-many -t test -p integration ngx-cva-test-suite",
         "test-karma": "nx test-karma integration",
         "test-vitest": "nx test-vitest integration",
-        "test:angular-12": "nx run-many -t typecheck test -p compat-angular-12",
+        "test:angular-12": "nx run-many -t typecheck test test-karma -p compat-angular-12",
         "lint": "nx run-many -t lint",
         "format": "prettier --write .",
         "format:check": "prettier --check .",
