@@ -1,6 +1,5 @@
 {
     "name": "ngx-cva-test-suite",
-    "version": "2.0.0",
     "license": "MIT",
     "private": true,
     "scripts": {
@@ -30,6 +29,7 @@
         "@commitlint/cli": "^21.3.0",
         "@commitlint/config-conventional": "^21.0.0",
         "@eslint/js": "^10.0.1",
+        "@nx/js": "24.1.1",
         "@types/jasmine": "^7.0.0",
         "@types/jest": "^30.0.0",
         "@types/node": "^24.0.0",

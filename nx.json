@@ -23,5 +23,21 @@
         "test-karma": { "cache": true, "inputs": ["default", "^production"] },
         "lint": { "cache": true, "inputs": ["default", "{workspaceRoot}/eslint.config.mjs"] }
     },
+    "release": {
+        "projects": ["ngx-cva-test-suite"],
+        "releaseTag": { "pattern": "v{version}" },
+        "version": {
+            "specifierSource": "conventional-commits",
+            "currentVersionResolver": "git-tag",
+            "manifestRootsToUpdate": ["dist/{projectRoot}"]
+        },
+        "changelog": {
+            "workspaceChangelog": {
+                "file": false,
+                "createRelease": "github",
+                "renderOptions": { "authors": false }
+            }
+        }
+    },
     "analytics": false
 }
