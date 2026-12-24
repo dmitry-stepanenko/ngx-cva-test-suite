@@ -6,11 +6,8 @@
     "implicitDependencies": ["integration", "ngx-cva-test-suite"],
     "targets": {
         "install": {
-            "command": "npm ci",
-            "options": { "cwd": "{projectRoot}" },
-            "cache": true,
-            "inputs": ["{projectRoot}/package.json", "{projectRoot}/package-lock.json", { "runtime": "node -v" }],
-            "outputs": ["{projectRoot}/node_modules"]
+            "command": "node install.mjs",
+            "options": { "cwd": "{projectRoot}" }
         },
         "typecheck": {
             "cache": true,

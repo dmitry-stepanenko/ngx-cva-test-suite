@@ -5,6 +5,7 @@
     "prefix": "lib",
     "sourceRoot": "apps/integration/src",
     "tags": [],
+    "implicitDependencies": ["ngx-cva-test-suite"],
     "targets": {
         "build": {
             "executor": "@angular/build:application",

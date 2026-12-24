@@ -8,10 +8,14 @@
             "default",
             "!{projectRoot}/**/*.spec.ts",
             "!{projectRoot}/tsconfig.spec*.json",
-            "!{projectRoot}/{eslint,jest,karma}.config.*",
+            "!{projectRoot}/{eslint.config,jest.config,karma.conf}.*",
             "!{projectRoot}/src/test-setup.ts"
         ],
-        "sharedGlobals": ["{workspaceRoot}/tsconfig.base.json", "{workspaceRoot}/package-lock.json"]
+        "sharedGlobals": [
+            "{workspaceRoot}/tsconfig.base.json",
+            "{workspaceRoot}/package-lock.json",
+            { "runtime": "node -v" }
+        ]
     },
     "targetDefaults": {
         "build": { "cache": true, "inputs": ["production", "^production"] },
