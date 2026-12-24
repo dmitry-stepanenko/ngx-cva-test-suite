@@ -10,6 +10,7 @@
             "inputs": ["production", "{workspaceRoot}/LICENSE"],
             "outputs": ["{workspaceRoot}/dist/libs/ngx-cva-test-suite"]
         },
-        "lint": { "command": "eslint libs/ngx-cva-test-suite" }
+        "lint": { "command": "eslint libs/ngx-cva-test-suite" },
+        "nx-release-publish": { "options": { "packageRoot": "dist/libs/ngx-cva-test-suite" } }
     }
 }

@@ -2,9 +2,11 @@ name: on-pull-request
 
 on:
     pull_request:
+        types: [opened, synchronize, reopened, edited]
     push:
         branches:
             - 'master'
+    workflow_call:
 
 permissions:
     contents: read
@@ -46,6 +48,12 @@ jobs:
             - name: Install dependencies
               if: steps.node-modules.outputs.cache-hit != 'true'
               run: npm ci
+            # The title becomes the commit on master, the source of release notes and the suggested version.
+            - name: Check PR Title
+              if: github.event_name == 'pull_request'
+              env:
+                  TITLE: ${{ github.event.pull_request.title }}
+              run: echo "$TITLE" | npx commitlint
             - name: Check Formatting
               run: npm run format:check
             - name: Lint

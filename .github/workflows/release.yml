@@ -1,0 +1,52 @@
+name: release
+
+on:
+    workflow_dispatch:
+        inputs:
+            version:
+                description: Version bump, "auto" only suggests one from the commits and is always a dry run
+                type: choice
+                options: [auto, patch, minor, major]
+                default: auto
+            dry-run:
+                description: Dry run, nothing gets published
+                type: boolean
+                default: false
+
+permissions:
+    contents: read
+
+concurrency:
+    group: release
+
+jobs:
+    verify:
+        if: github.ref == 'refs/heads/master'
+        uses: ./.github/workflows/ci.yml
+    release:
+        name: Release
+        needs: verify
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        environment: npm
+        permissions:
+            contents: write # GitHub release and its tag
+            id-token: write # npm trusted publishing
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  fetch-depth: 0
+                  persist-credentials: false
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+              with:
+                  node-version: 24
+            - name: Install dependencies
+              run: npm ci --ignore-scripts
+            - name: Build Package
+              run: npm run build-package
+            - name: Release
+              env:
+                  VERSION: ${{ inputs.version }}
+                  DRY_RUN: ${{ inputs.dry-run }}
+                  GITHUB_TOKEN: ${{ github.token }}
+              run: node scripts/release.mjs
