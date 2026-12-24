@@ -7,6 +7,7 @@
         "production": [
             "default",
             "!{projectRoot}/**/*.spec.ts",
+            "!{projectRoot}/**/*.vitest.ts",
             "!{projectRoot}/tsconfig.spec*.json",
             "!{projectRoot}/{eslint.config,jest.config,karma.conf}.*",
             "!{projectRoot}/src/test-setup.ts"
@@ -21,6 +22,7 @@
         "build": { "cache": true, "inputs": ["production", "^production"] },
         "test": { "cache": true, "inputs": ["default", "^production"] },
         "test-karma": { "cache": true, "inputs": ["default", "^production"] },
+        "test-vitest": { "cache": true, "inputs": ["default", "^production"] },
         "lint": { "cache": true, "inputs": ["default", "{workspaceRoot}/eslint.config.mjs"] }
     },
     "release": {

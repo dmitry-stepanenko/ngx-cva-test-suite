@@ -2,7 +2,7 @@
 
 ## Standardise your custom UI form components with ControlValueAccessor Test Suite
 
-`ngx-cva-test-suite` provides an extensive set of test cases, ensuring your custom controls behave as intended. Package is designed and tested to work properly with both **Jest** and **Jasmine** test runners. **Vitest** is supported too, with one setup requirement (see [Vitest setup](#vitest-setup)). Projects that do not load `zone.js/testing` can use `runZonelessValueAccessorTests` (see [Without zone.js](#without-zonejs)).
+`ngx-cva-test-suite` provides an extensive set of test cases, ensuring your custom controls behave as intended. Package is designed and tested to work properly with **Jest**, **Jasmine** and **Vitest** test runners. Vitest has one setup requirement (see [Vitest setup](#vitest-setup)). Projects that do not load `zone.js/testing` can use `runZonelessValueAccessorTests` (see [Without zone.js](#without-zonejs)).
 
 It provides various configurations, that allows even the most non-standard components to be properly tested.
 
@@ -23,7 +23,7 @@ npm i ngx-cva-test-suite --save-dev
 
 ## Vitest setup
 
-Run Vitest with `globals: true`:
+Run Vitest with `globals: true` (Angular's own Vitest builder already does):
 
 ```ts
 // vitest.config.ts
@@ -34,7 +34,10 @@ export default defineConfig({
 
 This suite calls `describe`, `it`, `beforeEach` and `expect` as globals. With `globals: false` those names do not exist, and the suite fails on its first `describe`.
 
-If your Vitest setup does not support `fakeAsync`, use `runZonelessValueAccessorTests` (see [Without zone.js](#without-zonejs)).
+`runValueAccessorTests` needs `fakeAsync`, which Vitest does not support by itself. This includes Angular's own Vitest builder (`@angular/build:unit-test`), where it fails with `Expected to be running in 'ProxyZone', but it was not found`. There are two options:
+
+- Use `runZonelessValueAccessorTests` (see [Without zone.js](#without-zonejs)).
+- Import `@analogjs/vitest-angular/setup-zone` in a Vitest setup file, which adds `fakeAsync` support. With Angular's builder, the build's `polyfills` must also contain `zone.js` and `zone.js/testing`.
 
 ## Without zone.js
 
