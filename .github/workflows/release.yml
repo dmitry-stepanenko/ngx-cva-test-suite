@@ -4,9 +4,12 @@ on:
     workflow_dispatch:
         inputs:
             version:
-                description: Version bump, "auto" only suggests one from the commits and is always a dry run
+                description: >-
+                    Version bump. "auto" only suggests one, without publishing.
+                    "preminor" and "premajor" start a prerelease of the next minor or major (3.0.0-next.0),
+                    "prerelease" continues it (3.0.0-next.1).
                 type: choice
-                options: [auto, patch, minor, major]
+                options: [auto, patch, minor, major, preminor, premajor, prerelease]
                 default: auto
             dry-run:
                 description: Dry run, nothing gets published
