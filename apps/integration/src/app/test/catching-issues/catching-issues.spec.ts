@@ -1,11 +1,11 @@
-import { ChangeDetectionStrategy, Component, Type, VERSION } from '@angular/core';
-import { CVATestConfig, CVATestSteps, runValueAccessorTests } from 'ngx-cva-test-suite';
+import { ChangeDetectionStrategy, Component, OnDestroy, Type } from '@angular/core';
+import { CVATestConfig, CVATestSteps, runValueAccessorTests, runZonelessValueAccessorTests } from 'ngx-cva-test-suite';
 import { CounterControlComponent } from './../../controls/counter/counter.component';
 import { mockConfig, mockMetadata, MockValueAccessorComponent } from '../support/mock-value-accessor';
 import {
     checkCVATestStepToFail,
+    EXTRA_CALL,
     MISSING_CALL,
-    PENDING_TIMERS,
     UNEXPECTED_CALLS,
     WRONG_CALL_ARGS,
     WRONG_VALUE,
@@ -69,11 +69,28 @@ class TouchesOnWriteComponent extends MockValueAccessorComponent {
     }
 }
 
+// After the last check of "value set externally", but within its final wait for late calls.
+const LATE_ON_CHANGE_MS = 250;
+
 @Component(mockMetadata(() => LateChangeOnWriteComponent))
 class LateChangeOnWriteComponent extends MockValueAccessorComponent {
     writeValue(value: unknown) {
         super.writeValue(value);
-        setTimeout(() => this.onChange(value), 500);
+        setTimeout(() => this.onChange(value), LATE_ON_CHANGE_MS);
+    }
+}
+
+@Component(mockMetadata(() => IntervalChangeOnWriteComponent))
+class IntervalChangeOnWriteComponent extends MockValueAccessorComponent implements OnDestroy {
+    private interval?: ReturnType<typeof setInterval>;
+
+    writeValue(value: unknown) {
+        super.writeValue(value);
+        this.interval ??= setInterval(() => this.onChange(this.value), LATE_ON_CHANGE_MS);
+    }
+
+    ngOnDestroy() {
+        clearInterval(this.interval);
     }
 }
 
@@ -136,6 +153,14 @@ class StaleInternalChangeComponent extends MockValueAccessorComponent {
     }
 }
 
+@Component(mockMetadata(() => RepeatedInternalChangeComponent))
+class RepeatedInternalChangeComponent extends MockValueAccessorComponent {
+    setValueInternally(value: unknown) {
+        super.setValueInternally(value);
+        this.onChange(value);
+    }
+}
+
 @Component(mockMetadata(() => UnappliedInternalChangeComponent))
 class UnappliedInternalChangeComponent extends MockValueAccessorComponent {
     setValueInternally(value: unknown) {
@@ -186,9 +211,9 @@ class MutatesWrittenValueComponent extends MockValueAccessorComponent {
     }
 }
 
-/** The runner's own "done": it also accepts an error and may have "fail"; the config types it as "() => void". */
-function asDoneCallback(done: () => void) {
-    return done as (() => void) & ((error?: unknown) => void) & { fail: (error?: unknown) => void };
+/** The runner's own "done" may also have "fail", which the config does not type. */
+function asDoneCallback(done: (error?: unknown) => void) {
+    return done as ((error?: unknown) => void) & { fail: (error?: unknown) => void };
 }
 
 /** A "getValues()" returning new values on every call. */
@@ -228,7 +253,8 @@ const expectedFailures: ExpectedFailure[] = [
     { component: ChangesOnRegisterComponent, step: CVATestSteps.InitializationIsDoneProperly, error: UNEXPECTED_CALLS },
     { component: IgnoresWrittenValueComponent, step: CVATestSteps.ValueSetExternally, error: WRONG_VALUE },
     { component: TouchesOnWriteComponent, step: CVATestSteps.ValueSetExternally, error: UNEXPECTED_CALLS },
-    { component: LateChangeOnWriteComponent, step: CVATestSteps.ValueSetExternally, error: PENDING_TIMERS },
+    { component: LateChangeOnWriteComponent, step: CVATestSteps.ValueSetExternally, error: UNEXPECTED_CALLS },
+    { component: IntervalChangeOnWriteComponent, step: CVATestSteps.ValueSetExternally, error: UNEXPECTED_CALLS },
     { component: IgnoresNullComponent, step: CVATestSteps.ResetHandledProperly, error: WRONG_VALUE },
     { component: ChangesOnResetComponent, step: CVATestSteps.ResetHandledProperly, error: UNEXPECTED_CALLS },
     { component: ChangesOnDisableComponent, step: CVATestSteps.SettingDisabledState, error: UNEXPECTED_CALLS },
@@ -236,6 +262,7 @@ const expectedFailures: ExpectedFailure[] = [
     { component: IgnoresWriteWhileDisabledComponent, step: CVATestSteps.SettingDisabledState, error: WRONG_VALUE },
     { component: SilentInternalChangeComponent, step: CVATestSteps.ValueChangedInternally, error: WRONG_CALL_ARGS },
     { component: StaleInternalChangeComponent, step: CVATestSteps.ValueChangedInternally, error: WRONG_CALL_ARGS },
+    { component: RepeatedInternalChangeComponent, step: CVATestSteps.ValueChangedInternally, error: EXTRA_CALL },
     { component: UnappliedInternalChangeComponent, step: CVATestSteps.ValueChangedInternally, error: WRONG_VALUE },
     { component: TouchesOnInternalChangeComponent, step: CVATestSteps.ValueChangedInternally, error: UNEXPECTED_CALLS },
     {
@@ -293,7 +320,7 @@ const expectedFailures: ExpectedFailure[] = [
         overrides: {
             name: 'MockValueAccessorComponent with an additionalSetup calling done(error)',
             additionalSetup: (_fixture, done) => {
-                setTimeout(() => asDoneCallback(done)(new Error('done called with an error')));
+                setTimeout(() => done(new Error('done called with an error')));
             },
         },
     },
@@ -315,7 +342,7 @@ const expectedFailures: ExpectedFailure[] = [
         overrides: {
             name: 'MockValueAccessorComponent with an additionalSetup calling done() with a string',
             additionalSetup: (_fixture, done) => {
-                setTimeout(() => asDoneCallback(done)('not an error object'));
+                setTimeout(() => done('not an error object'));
             },
         },
     },
@@ -326,7 +353,7 @@ const expectedFailures: ExpectedFailure[] = [
         overrides: {
             name: 'MockValueAccessorComponent with an additionalSetup calling done() with a plain object',
             additionalSetup: (_fixture, done) => {
-                setTimeout(() => asDoneCallback(done)({ code: 42 }));
+                setTimeout(() => done({ code: 42 }));
             },
         },
     },
@@ -391,39 +418,49 @@ const expectedFailures: ExpectedFailure[] = [
             getValues: unstableValues(),
         },
     })),
-    // "new Date()" follows fake time, so calls differ only after a "tick()" and the "getValues()" check misses it.
-    ...[CVATestSteps.ValueSetExternally, CVATestSteps.SettingDisabledState, CVATestSteps.ValueChangedInternally].map(
-        (step) => ({
-            component: MockValueAccessorComponent,
-            step,
-            error: WRONG_VALUE,
-            overrides: {
-                name: 'MockValueAccessorComponent with getValues() returning new Date() objects',
-                getValues: (): [string, Date, Date] => ['a', new Date(), new Date()],
-            },
-        })
-    ),
 ];
+
+// "new Date()" follows fake time, so calls differ only after a "tick()" and the "getValues()" check misses it.
+const fakeTimeFailures: ExpectedFailure[] = [
+    CVATestSteps.ValueSetExternally,
+    CVATestSteps.SettingDisabledState,
+    CVATestSteps.ValueChangedInternally,
+].map((step) => ({
+    component: MockValueAccessorComponent,
+    step,
+    error: WRONG_VALUE,
+    overrides: {
+        name: 'MockValueAccessorComponent with getValues() returning new Date() objects',
+        getValues: (): [string, Date, Date] => ['a', new Date(), new Date()],
+    },
+}));
 
 describe('Catching issues', () => {
     // Every expected failure below uses a variant of this mock, so the mock itself must pass.
     runValueAccessorTests(mockConfig(MockValueAccessorComponent));
+    runZonelessValueAccessorTests(mockConfig(MockValueAccessorComponent));
 
     if (typeof jasmine !== 'undefined') {
         // Expected failures can only be checked in Jest, see "checkCVATestStepToFail".
         return;
     }
 
-    const counterOverrides = { getValues: () => [0, 1, 2] as [number, number, number] };
-    checkCVATestStepToFail(CounterMock1Component, CVATestSteps.ValueSetExternally, counterOverrides, UNEXPECTED_CALLS);
-    checkCVATestStepToFail(CounterMock2Component, CVATestSteps.ValueSetExternally, counterOverrides, UNEXPECTED_CALLS);
-    checkCVATestStepToFail(CounterMock3Component, CVATestSteps.ValueSetExternally, counterOverrides, UNEXPECTED_CALLS);
-
-    for (const { component, step, error, overrides } of expectedFailures) {
-        // Since Angular 19 "fakeAsync" flushes leftover timers instead of failing.
-        if (error === PENDING_TIMERS && Number(VERSION.major) >= 19) {
-            continue;
+    for (const runTests of [runValueAccessorTests, runZonelessValueAccessorTests]) {
+        const counterOverrides = { getValues: () => [0, 1, 2] as [number, number, number] };
+        for (const component of [CounterMock1Component, CounterMock2Component, CounterMock3Component]) {
+            checkCVATestStepToFail(
+                component,
+                CVATestSteps.ValueSetExternally,
+                counterOverrides,
+                UNEXPECTED_CALLS,
+                runTests
+            );
         }
+        for (const { component, step, error, overrides } of expectedFailures) {
+            checkCVATestStepToFail(component, step, { ...mockConfig(component), ...overrides }, error, runTests);
+        }
+    }
+    for (const { component, step, error, overrides } of fakeTimeFailures) {
         checkCVATestStepToFail(component, step, { ...mockConfig(component), ...overrides }, error);
     }
 });

@@ -17,6 +17,10 @@
         "test": {
             "inputs": ["default", "^default"],
             "dependsOn": ["install", "ngx-cva-test-suite:build"]
+        },
+        "test-karma": {
+            "inputs": ["default", "^default"],
+            "dependsOn": ["install", "ngx-cva-test-suite:build"]
         }
     }
 }

@@ -10,6 +10,7 @@
             "inputs": ["production", "{workspaceRoot}/LICENSE"],
             "outputs": ["{workspaceRoot}/dist/libs/ngx-cva-test-suite"]
         },
+        "test": { "command": "jest -c libs/ngx-cva-test-suite/jest.config.js" },
         "lint": { "command": "eslint libs/ngx-cva-test-suite" },
         "nx-release-publish": { "options": { "packageRoot": "dist/libs/ngx-cva-test-suite" } }
     }

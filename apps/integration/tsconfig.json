@@ -5,7 +5,8 @@
     "references": [
         { "path": "./tsconfig.app.json" },
         { "path": "./tsconfig.spec.json" },
-        { "path": "./tsconfig.spec-karma.json" }
+        { "path": "./tsconfig.spec-karma.json" },
+        { "path": "./tsconfig.spec-vitest.json" }
     ],
     "angularCompilerOptions": {
         "strictInjectionParameters": true,

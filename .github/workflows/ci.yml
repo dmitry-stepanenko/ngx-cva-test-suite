@@ -58,10 +58,12 @@ jobs:
               run: npm run format:check
             - name: Lint
               run: npm run lint
-            - name: Integration Test (Jest)
+            - name: Test (Jest)
               run: npm run test
             - name: Integration Test (Karma)
               run: npm run test-karma
+            - name: Test (Vitest)
+              run: npm run test-vitest
             - name: Build App
               run: npm run build
             - name: Build Package

@@ -6,7 +6,7 @@
     <img src="https://img.shields.io/npm/v/ngx-cva-test-suite.svg?logo=npm&logoColor=fff&label=NPM+package&color=limegreen" alt="NPM package" />
 </a>
 
-`ngx-cva-test-suite` provides an extensive set of test cases, ensuring your custom controls behave as intended. Package is designed and tested to work properly with both **Jest** and **Jasmine** test runners.
+`ngx-cva-test-suite` provides an extensive set of test cases, ensuring your custom controls behave as intended. Package is designed and tested to work properly with **Jest**, **Jasmine** and **Vitest** test runners. Vitest has one setup requirement (see [Vitest setup](#vitest-setup)). Projects that do not load `zone.js/testing` can use `runZonelessValueAccessorTests` (see [Without zone.js](#without-zonejs)).
 
 It provides various configurations, that allows even the most non-standard components to be properly tested.
 
@@ -24,6 +24,49 @@ In the repository you can also [find few simple CVA components](apps/integration
 ```
 npm i ngx-cva-test-suite --save-dev
 ```
+
+## Vitest setup
+
+Run Vitest with `globals: true` (Angular's own Vitest builder already does):
+
+```ts
+// vitest.config.ts
+export default defineConfig({
+    test: { globals: true },
+});
+```
+
+This suite calls `describe`, `it`, `beforeEach` and `expect` as globals, the same way Jest and Jasmine provide them. With `globals: false` those names do not exist, and the suite fails on its first `describe`. Turning globals on also provides `vi`, which the suite uses to create spies.
+
+`runValueAccessorTests` needs `fakeAsync`, which Vitest does not support by itself. This includes Angular's own Vitest builder (`@angular/build:unit-test`), where it fails with `Expected to be running in 'ProxyZone', but it was not found`. There are two options:
+
+- Use `runZonelessValueAccessorTests` (see [Without zone.js](#without-zonejs)).
+- Import `@analogjs/vitest-angular/setup-zone` in a Vitest setup file, which adds `fakeAsync` support. With Angular's builder, the build's `polyfills` must also contain `zone.js` and `zone.js/testing`.
+
+## Without zone.js
+
+`runValueAccessorTests` runs its tests in `fakeAsync`, which needs `zone.js/testing`. If your project does not load it, for example a zoneless app, use `runZonelessValueAccessorTests`. It takes the same config:
+
+```typescript
+import { runZonelessValueAccessorTests } from 'ngx-cva-test-suite';
+
+runZonelessValueAccessorTests({
+    component: ComboboxComponent,
+    // ...the same config as for runValueAccessorTests
+});
+```
+
+The tests are the same. What changes is how they wait:
+
+- `customDelay` is waited in real time. No fake clock flushes pending timers, so `customDelay` must cover any delay before your component calls `onChange`, such as a `debounceTime`.
+- If the test runner's fake timers are installed (`vi.useFakeTimers()`, Jest's modern fake timers or `jasmine.clock().install()`), the suite advances them instead of waiting, also while a returned Promise is pending. It does not do so for `additionalSetup` that uses `done` in Jest or Jasmine: return a Promise there.
+- Callbacks must not call `tick()` or `flush()`. If `internalValueChangeSetter` starts async work, return its Promise and the suite awaits it.
+- Tests that expect no `onChange` wait one more `customDelay` at the end, and fail if a late call arrives. Calls later than that are not caught.
+- If `customDelay` is over 500ms, each test gets a timeout of 5 seconds (in Jasmine, your configured timeout) plus five times `customDelay`. Otherwise your project's own timeout applies.
+
+With the default `customDelay` of 100ms, the waits add up to about 1.2 seconds per component. If your component does not defer anything, a smaller `customDelay` is safe.
+
+Whether your project can drop `zone.js/testing` also depends on your Angular version. On Angular 12, `TestBed` itself calls `resetFakeAsyncZone()` in a global `beforeEach`, which needs it.
 
 ## Simple Usage
 
@@ -179,7 +222,7 @@ Tests the approach that is used to set value in the component, when the change i
 (e.g. by clicking on an option of the select or typing in the input field).
 When value is set, "onChange" (and "onTouched" depending on the "blur" behavior) methods are expected to be invoked
 
-It runs inside `fakeAsync`, so it may call `tick()`. After it, the suite calls `flush()` and waits `customDelay`. A returned Promise settles only through fake timers and zone microtasks, not through native `async`/`await` or real I/O.
+In `runValueAccessorTests` it runs inside `fakeAsync`, so it may call `tick()`. After it, the suite calls `flush()` and waits `customDelay`. A returned Promise settles only through fake timers and zone microtasks, not through native `async`/`await` or real I/O. In `runZonelessValueAccessorTests` a returned Promise is awaited, and `tick()` is not available.
 
 Set to `null` if you want to skip this check.
 
@@ -198,18 +241,18 @@ internalValueChangeSetter: (fixture, value) => {
 };
 ```
 
-#### additionalSetup?: (fixture: ComponentFixture<H>, done: () => void) => void
+#### additionalSetup?: (fixture: ComponentFixture<H>, done: (error?: unknown) => void) => void
 
 Gives an ability to add any additional logic for the setup process.
 It is called before each test, before the suite's first `fixture.detectChanges()`.
 
-Either declare `done` and call it when the setup is finished, or return a Promise. A setup without `done` that returns nothing is treated as synchronous. `done` is the test runner's own callback, and a setup that declares it finishes when it calls `done`.
+Either declare `done` and call it when the setup is finished, or return a Promise. A setup without `done` that returns nothing is treated as synchronous. `done` is the test runner's own callback, or the suite's in Vitest, which has none. A setup that declares it finishes when it calls `done`.
 
 A thrown error or a rejected Promise fails the test. If the Promise rejects after `done` was called, the runner decides.
 
 #### customDelay?: number
 
-After setting the value, each test waits for the given amount of time before going further with checks. Defaults to 100ms. The wait uses `fakeAsync`'s `tick()`, so it costs no real time.
+After setting the value, each test waits for the given amount of time before going further with checks. Defaults to 100ms. `runValueAccessorTests` waits with `fakeAsync`'s `tick()`, so it costs no real time. In `runZonelessValueAccessorTests` this is a real wait (see [Without zone.js](#without-zonejs)).
 
 #### getValues?: () => [any, any, any]
 
@@ -243,7 +286,7 @@ If set to true, `ControlValueAccessor.setDisabledState()` function will not be c
 
 #### testRunnerType?: TestRunnerType
 
-Test suite will automatically detect whether it's Jest or Jasmine environment. If needed, this can be overridden
+Test suite will automatically detect whether it's Vitest, Jest or Jasmine environment. If needed, this can be overridden
 
 #### excludeSteps?: CVATestSteps[];
 

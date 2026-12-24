@@ -90,8 +90,10 @@ export interface CVATestConfig<T extends ControlValueAccessor, H = T> {
      * }
      * ```
      *
-     * It runs inside `fakeAsync`, so it may call `tick()`. After it, the suite calls `flush()` and waits `customDelay`.
-     * A returned Promise settles only through fake timers and zone microtasks, not through native `async`/`await` or real I/O.
+     * In `runValueAccessorTests` it runs inside `fakeAsync`, so it may call `tick()`. After it, the suite calls `flush()`
+     * and waits `customDelay`. A returned Promise settles only through fake timers and zone microtasks,
+     * not through native `async`/`await` or real I/O.
+     * In `runZonelessValueAccessorTests` a returned Promise is awaited, and `tick()` is not available.
      */ // TODO: revisit this description
     internalValueChangeSetter: ((fixture: ComponentFixture<H>, value: any) => void | Promise<void>) | null;
     /**
@@ -100,13 +102,15 @@ export interface CVATestConfig<T extends ControlValueAccessor, H = T> {
      *
      * Either declare `done` and call it when the setup is finished, or return a Promise. A setup without `done`
      * that returns nothing is treated as synchronous. `done` is the test runner's own callback,
-     * and a setup that declares it finishes when it calls `done`.
+     * or the suite's in Vitest, which has none. A setup that declares it finishes when it calls `done`.
      * A thrown error or a rejected Promise fails the test. If the Promise rejects after `done` was called, the runner decides.
      */
-    additionalSetup?: (fixture: ComponentFixture<H>, done: () => void) => void;
+    additionalSetup?: (fixture: ComponentFixture<H>, done: (error?: unknown) => void) => void;
     /**
      * After setting the value, each test waits for the given amount of time before going further with checks. Defaults to 100ms.
-     * The wait uses `fakeAsync`'s `tick()`, so it costs no real time.
+     *
+     * `runValueAccessorTests` waits with `fakeAsync`'s `tick()`, so it costs no real time.
+     * `runZonelessValueAccessorTests` waits in real time, or advances the test runner's fake timers if they are installed.
      */
     customDelay?: number;
     /**

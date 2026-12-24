@@ -1,5 +1,5 @@
 import { FormsModule, ReactiveFormsModule } from '@angular/forms';
-import { runValueAccessorTests } from 'ngx-cva-test-suite';
+import { runValueAccessorTests, runZonelessValueAccessorTests } from 'ngx-cva-test-suite';
 import { Component, ElementRef, ViewChild } from '@angular/core';
 
 import { CustomCheckboxControlValueAccessor } from './support/standard-value-accessors-directives';
@@ -17,20 +17,22 @@ export class CVAWrapperComponent {
     }
 }
 
-runValueAccessorTests<CustomCheckboxControlValueAccessor, CVAWrapperComponent>({
-    component: CustomCheckboxControlValueAccessor,
-    testModuleMetadata: {
-        declarations: [CVAWrapperComponent, CustomCheckboxControlValueAccessor],
-        imports: [FormsModule, ReactiveFormsModule],
-    },
-    hostTemplate: {
-        hostComponent: CVAWrapperComponent,
-        getTestingComponent: (fixture) => fixture.componentInstance.defaultCtrl,
-    },
-    supportsOnBlur: true,
-    nativeControlSelector: 'input[customCheckboxValueAccessor]',
-    internalValueChangeSetter: null,
-    getComponentValue: (fixture) => fixture.componentInstance.value,
-    resetCustomValue: { value: false },
-    getValues: () => [true, false, true],
+[runValueAccessorTests, runZonelessValueAccessorTests].forEach((runTests) => {
+    runTests<CustomCheckboxControlValueAccessor, CVAWrapperComponent>({
+        component: CustomCheckboxControlValueAccessor,
+        testModuleMetadata: {
+            declarations: [CVAWrapperComponent, CustomCheckboxControlValueAccessor],
+            imports: [FormsModule, ReactiveFormsModule],
+        },
+        hostTemplate: {
+            hostComponent: CVAWrapperComponent,
+            getTestingComponent: (fixture) => fixture.componentInstance.defaultCtrl,
+        },
+        supportsOnBlur: true,
+        nativeControlSelector: 'input[customCheckboxValueAccessor]',
+        internalValueChangeSetter: null,
+        getComponentValue: (fixture) => fixture.componentInstance.value,
+        resetCustomValue: { value: false },
+        getValues: () => [true, false, true],
+    });
 });

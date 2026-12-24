@@ -2,5 +2,9 @@
     "extends": "../../tsconfig.base.json",
     "files": [],
     "include": [],
-    "references": [{ "path": "./tsconfig.lib.json" }, { "path": "./tsconfig.lib.cjs.json" }]
+    "references": [
+        { "path": "./tsconfig.lib.json" },
+        { "path": "./tsconfig.lib.cjs.json" },
+        { "path": "./tsconfig.spec.json" }
+    ]
 }

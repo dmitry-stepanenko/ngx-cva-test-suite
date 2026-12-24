@@ -33,6 +33,13 @@
                     "optimization": false,
                     "extractLicenses": false,
                     "sourceMap": true
+                },
+                "vitest": {
+                    "polyfills": [],
+                    "aot": false,
+                    "optimization": false,
+                    "extractLicenses": false,
+                    "sourceMap": true
                 }
             }
         },
@@ -56,6 +63,16 @@
                 "karmaConfig": "apps/integration/karma.conf.js",
                 "polyfills": ["zone.js", "zone.js/testing"],
                 "exclude": ["**/test-failure-helpers.spec.ts"],
+                "watch": false
+            }
+        },
+        "test-vitest": {
+            "executor": "@angular/build:unit-test",
+            "options": {
+                "runner": "vitest",
+                "buildTarget": "integration:build:vitest",
+                "tsConfig": "apps/integration/tsconfig.spec-vitest.json",
+                "include": ["**/*.vitest.ts"],
                 "watch": false
             }
         },
