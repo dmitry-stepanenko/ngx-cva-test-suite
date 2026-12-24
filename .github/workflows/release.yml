@@ -31,7 +31,10 @@ jobs:
         needs: verify
         runs-on: ubuntu-latest
         timeout-minutes: 10
-        environment: npm
+        environment:
+            name: npm
+            # GitHub records a deployment even when nothing gets published
+            deployment: ${{ inputs.version != 'auto' && !inputs.dry-run }}
         permissions:
             contents: write # GitHub release and its tag
             id-token: write # npm trusted publishing
