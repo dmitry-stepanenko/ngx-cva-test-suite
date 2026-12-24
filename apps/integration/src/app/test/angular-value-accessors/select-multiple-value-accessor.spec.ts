@@ -1,5 +1,5 @@
 import { FormsModule, ReactiveFormsModule } from '@angular/forms';
-import { runValueAccessorTests } from 'ngx-cva-test-suite';
+import { runValueAccessorTests, runZonelessValueAccessorTests } from 'ngx-cva-test-suite';
 import { Component, ElementRef, ViewChild } from '@angular/core';
 
 import { CustomSelectMultipleControlValueAccessor } from './support/standard-value-accessors-directives';
@@ -30,20 +30,22 @@ export class CVAWrapperComponent {
     }
 }
 
-runValueAccessorTests<CustomSelectMultipleControlValueAccessor, CVAWrapperComponent>({
-    component: CustomSelectMultipleControlValueAccessor,
-    testModuleMetadata: {
-        declarations: [CVAWrapperComponent, CustomSelectMultipleControlValueAccessor],
-        imports: [FormsModule, ReactiveFormsModule],
-    },
-    hostTemplate: {
-        hostComponent: CVAWrapperComponent,
-        getTestingComponent: (fixture) => fixture.componentInstance.defaultCtrl,
-    },
-    supportsOnBlur: true,
-    nativeControlSelector: 'select[customSelectMultipleValueAccessor]',
-    internalValueChangeSetter: null,
-    getComponentValue: (fixture) => fixture.componentInstance.value,
-    resetCustomValue: { value: [] },
-    getValues: () => [['a'], ['b'], ['c']],
+[runValueAccessorTests, runZonelessValueAccessorTests].forEach((runTests) => {
+    runTests<CustomSelectMultipleControlValueAccessor, CVAWrapperComponent>({
+        component: CustomSelectMultipleControlValueAccessor,
+        testModuleMetadata: {
+            declarations: [CVAWrapperComponent, CustomSelectMultipleControlValueAccessor],
+            imports: [FormsModule, ReactiveFormsModule],
+        },
+        hostTemplate: {
+            hostComponent: CVAWrapperComponent,
+            getTestingComponent: (fixture) => fixture.componentInstance.defaultCtrl,
+        },
+        supportsOnBlur: true,
+        nativeControlSelector: 'select[customSelectMultipleValueAccessor]',
+        internalValueChangeSetter: null,
+        getComponentValue: (fixture) => fixture.componentInstance.value,
+        resetCustomValue: { value: [] },
+        getValues: () => [['a'], ['b'], ['c']],
+    });
 });

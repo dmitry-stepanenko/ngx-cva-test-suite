@@ -9,6 +9,12 @@ interface JasmineContextMatchers {
     withContext(context: string): { toEqual(expected: unknown): void };
 }
 
+/** Default test timeout of Jest and Vitest, which expose no getter for the configured one. */
+const DEFAULT_TIMEOUT = 5000;
+
+// Captured before any spec installs "jasmine.clock()", which replaces the global.
+const setTimeoutAtLoad = typeof setTimeout === 'function' ? setTimeout : undefined;
+
 export class TestRunnerResolver {
     readonly testRunnerType: TestRunnerType;
 
@@ -87,6 +93,42 @@ export class TestRunnerResolver {
         return this.testRunnerType === TestRunnerType.Jasmine
             ? (spyFn as jasmine.Spy).calls.count()
             : (spyFn as unknown as { mock: { calls: unknown[] } }).mock.calls.length;
+    }
+
+    /**
+     * Advances the runner's fake timers by the given time, if the project installed them.
+     * @returns false when timers are real, so the caller has to wait in real time
+     */
+    async advanceFakeTimers(ms: number): Promise<boolean> {
+        switch (this.testRunnerType) {
+            case TestRunnerType.Vitest:
+                if (!vi.isFakeTimers?.()) {
+                    return false;
+                }
+                await (vi.advanceTimersByTimeAsync ? vi.advanceTimersByTimeAsync(ms) : vi.advanceTimersByTime(ms));
+                return true;
+
+            case TestRunnerType.Jest:
+                // Jest's modern fake timers (@sinonjs/fake-timers) tag the functions they install.
+                if (!(setTimeout as any).clock) {
+                    return false;
+                }
+                await (jest.advanceTimersByTimeAsync
+                    ? jest.advanceTimersByTimeAsync(ms)
+                    : jest.advanceTimersByTime(ms));
+                return true;
+
+            case TestRunnerType.Jasmine:
+                if (setTimeout === setTimeoutAtLoad) {
+                    return false;
+                }
+                jasmine.clock().tick(ms);
+                return true;
+        }
+    }
+
+    getDefaultTimeout(): number {
+        return this.testRunnerType === TestRunnerType.Jasmine ? jasmine.DEFAULT_TIMEOUT_INTERVAL : DEFAULT_TIMEOUT;
     }
 
     private getTestRunnerType(): TestRunnerType {

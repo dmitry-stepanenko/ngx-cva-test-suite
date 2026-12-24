@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, forwardRef } from '@angular/core';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
-import { runValueAccessorTests } from 'ngx-cva-test-suite';
+import { CVATestConfig, runValueAccessorTests, runZonelessValueAccessorTests } from 'ngx-cva-test-suite';
 
 // Shorter than the suite's default wait of 100ms.
 const DEFER_MS = 50;
@@ -93,20 +93,46 @@ class PromiseDeferredComponent implements ControlValueAccessor {
     }
 }
 
-runValueAccessorTests({
+const timerDeferredConfig: CVATestConfig<TimerDeferredComponent> = {
     name: 'CVA deferring onChange with a timer',
     component: TimerDeferredComponent,
     testModuleMetadata: { declarations: [TimerDeferredComponent] },
     supportsOnBlur: false,
     internalValueChangeSetter: (fixture, value) => fixture.componentInstance.setValueInternally(value),
     getComponentValue: (fixture) => fixture.componentInstance.value,
-});
+};
 
-runValueAccessorTests({
+const promiseDeferredConfig: CVATestConfig<PromiseDeferredComponent> = {
     name: 'CVA deferring onChange with a promise',
     component: PromiseDeferredComponent,
     testModuleMetadata: { declarations: [PromiseDeferredComponent] },
     supportsOnBlur: false,
     internalValueChangeSetter: (fixture, value) => fixture.componentInstance.setValueInternally(value),
     getComponentValue: (fixture) => fixture.componentInstance.value,
+};
+
+[runValueAccessorTests, runZonelessValueAccessorTests].forEach((runTests) => {
+    runTests(timerDeferredConfig);
+    runTests(promiseDeferredConfig);
+});
+
+// The zoneless suite must advance the runner's fake clock: its own setTimeout would never fire.
+describe("with the runner's fake timers installed", () => {
+    beforeEach(() => {
+        if (typeof jest !== 'undefined') {
+            jest.useFakeTimers();
+        } else {
+            jasmine.clock().install();
+        }
+    });
+
+    afterEach(() => {
+        if (typeof jest !== 'undefined') {
+            jest.useRealTimers();
+        } else {
+            jasmine.clock().uninstall();
+        }
+    });
+
+    runZonelessValueAccessorTests({ ...timerDeferredConfig, name: `${timerDeferredConfig.name}, on fake timers` });
 });

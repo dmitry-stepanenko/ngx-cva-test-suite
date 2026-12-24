@@ -53,6 +53,34 @@ describe('TestRunnerResolver', () => {
         });
     });
 
+    describe('advanceFakeTimers', () => {
+        afterEach(() => jest.useRealTimers());
+
+        it('reports real Jest timers, so the suite waits in real time', async () => {
+            expect(await new TestRunnerResolver(TestRunnerType.Jest).advanceFakeTimers(100)).toBe(false);
+        });
+
+        it('advances Jest modern fake timers', async () => {
+            jest.useFakeTimers();
+            const callback = jest.fn();
+            setTimeout(callback, 100);
+            expect(await new TestRunnerResolver(TestRunnerType.Jest).advanceFakeTimers(100)).toBe(true);
+            expect(callback).toHaveBeenCalledTimes(1);
+        });
+
+        it('reports real Vitest timers', async () => {
+            globalRef.vi = { isFakeTimers: () => false };
+            expect(await new TestRunnerResolver(TestRunnerType.Vitest).advanceFakeTimers(100)).toBe(false);
+        });
+
+        it('advances Vitest fake timers', async () => {
+            const advanceTimersByTimeAsync = jest.fn(() => Promise.resolve());
+            globalRef.vi = { isFakeTimers: () => true, advanceTimersByTimeAsync };
+            expect(await new TestRunnerResolver(TestRunnerType.Vitest).advanceFakeTimers(100)).toBe(true);
+            expect(advanceTimersByTimeAsync).toHaveBeenCalledWith(100);
+        });
+    });
+
     describe('expectToHaveBeenNthCalledWith', () => {
         // A Vitest mock has no "calls.argsFor", so the Jasmine branch would crash on it.
         it('uses the matcher for Vitest, not the Jasmine fallback', () => {

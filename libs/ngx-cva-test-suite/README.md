@@ -2,7 +2,7 @@
 
 ## Standardise your custom UI form components with ControlValueAccessor Test Suite
 
-`ngx-cva-test-suite` provides an extensive set of test cases, ensuring your custom controls behave as intended. Package is designed and tested to work properly with both **Jest** and **Jasmine** test runners. **Vitest** is supported too, with one setup requirement (see [Vitest setup](#vitest-setup)).
+`ngx-cva-test-suite` provides an extensive set of test cases, ensuring your custom controls behave as intended. Package is designed and tested to work properly with both **Jest** and **Jasmine** test runners. **Vitest** is supported too, with one setup requirement (see [Vitest setup](#vitest-setup)). Projects that do not load `zone.js/testing` can use `runZonelessValueAccessorTests` (see [Without zone.js](#without-zonejs)).
 
 It provides various configurations, that allows even the most non-standard components to be properly tested.
 
@@ -33,6 +33,33 @@ export default defineConfig({
 ```
 
 This suite calls `describe`, `it`, `beforeEach` and `expect` as globals. With `globals: false` those names do not exist, and the suite fails on its first `describe`.
+
+If your Vitest setup does not support `fakeAsync`, use `runZonelessValueAccessorTests` (see [Without zone.js](#without-zonejs)).
+
+## Without zone.js
+
+`runValueAccessorTests` runs its tests in `fakeAsync`, which needs `zone.js/testing`. If your project does not load it, for example a zoneless app, use `runZonelessValueAccessorTests`. It takes the same config:
+
+```typescript
+import { runZonelessValueAccessorTests } from 'ngx-cva-test-suite';
+
+runZonelessValueAccessorTests({
+    component: ComboboxComponent,
+    // ...the same config as for runValueAccessorTests
+});
+```
+
+The tests are the same. What changes is how they wait:
+
+- `customDelay` is waited in real time. No fake clock flushes pending timers, so `customDelay` must cover any delay before your component calls `onChange`, such as a `debounceTime`.
+- If the test runner's fake timers are installed (`vi.useFakeTimers()`, Jest's modern fake timers or `jasmine.clock().install()`), the suite advances them instead of waiting.
+- Callbacks must not call `tick()` or `flush()`. If `internalValueChangeSetter` starts async work, return its Promise and the suite awaits it.
+- Tests that expect no `onChange` wait one more `customDelay` at the end, and fail if a late call arrives. Calls later than that are not caught.
+- Each test's timeout is the runner's default (5 seconds for Jest and Vitest) plus five times `customDelay`.
+
+With the default `customDelay` of 100ms, the waits add up to about 1.2 seconds per component. If your component does not defer anything, a smaller `customDelay` is safe.
+
+Whether your project can drop `zone.js/testing` also depends on your Angular version. On Angular 12, `TestBed` itself calls `resetFakeAsyncZone()` in a global `beforeEach`, which needs it.
 
 ## Simple Usage
 

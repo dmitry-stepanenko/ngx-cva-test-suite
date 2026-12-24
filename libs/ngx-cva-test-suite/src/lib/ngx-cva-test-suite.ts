@@ -1,12 +1,14 @@
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ComponentFixture, fakeAsync, flush, TestBed, tick } from '@angular/core/testing';
 import { ControlValueAccessor } from '@angular/forms';
 import { CVATestConfig, CVAComponentType, CVATestSteps } from './models/test-config.models';
 import { By } from '@angular/platform-browser';
-import { CompatibleSpy } from './models/test-runner.models';
+import { CompatibleSpy, TestRunnerType } from './models/test-runner.models';
 import { TestRunnerResolver } from './utils/test-runner-resolver';
 
 /**
  * `ngx-cva-test-suite` provides extensive set of test cases, ensuring your custom controls behave as intended.
+ *
+ * Tests run in `fakeAsync`, so `zone.js/testing` must be loaded. Without it, use `runZonelessValueAccessorTests`.
  *
  * @param config shared tests config.
  * See docs for the each property for details
@@ -32,11 +34,83 @@ import { TestRunnerResolver } from './utils/test-runner-resolver';
  * ```
  */
 export function runValueAccessorTests<T extends ControlValueAccessor, H = T>(config: CVATestConfig<T, H>) {
+    defineValueAccessorTests(config, fakeAsyncDriver);
+}
+
+/**
+ * Same tests and config as `runValueAccessorTests`, for projects that do not load `zone.js/testing`.
+ *
+ * Differences:
+ * - `customDelay` is waited in real time, or advanced on the test runner's fake timers if they are installed.
+ *   It must cover any delay before the component calls `onChange`, such as a debounce.
+ * - Callbacks must not call `tick()` or `flush()`. `internalValueChangeSetter` may return a Promise instead.
+ * - Tests that expect no `onChange` wait once more at the end, to catch calls from a timer longer than `customDelay`.
+ */
+export function runZonelessValueAccessorTests<T extends ControlValueAccessor, H = T>(config: CVATestConfig<T, H>) {
+    defineValueAccessorTests(config, realTimeDriver);
+}
+
+/** Wait for "customDelay". */
+const WAIT = Symbol('wait');
+/** Wait for calls from timers longer than "customDelay": all timers in fakeAsync, one more "customDelay" in real time. */
+const WAIT_FOR_LATE_CALLS = Symbol('waitForLateCalls');
+/** WAIT steps plus the WAIT_FOR_LATE_CALLS step in the longest test. */
+const MAX_WAITS_PER_TEST = 5;
+
+/** A test body shared by both suites. Yields a wait step, or a value to settle, such as a Promise. */
+type TestBody = () => Generator<unknown, void, undefined>;
+
+interface TestDriver {
+    /** Appended to the describe title, so reports tell the two suites apart. */
+    readonly titleSuffix: string;
+    whenStable(fixture: ComponentFixture<unknown>, delay: number, resolver: TestRunnerResolver): Promise<unknown>;
+    toTestFn(body: TestBody, delay: number, resolver: TestRunnerResolver): () => any;
+    /** Timeout passed to "it", or undefined for the runner's default. */
+    timeout(delay: number, resolver: TestRunnerResolver): number | undefined;
+}
+
+const fakeAsyncDriver: TestDriver = {
+    titleSuffix: '',
+    whenStable: (fixture) => fixture.whenStable(),
+    toTestFn: (body, delay) =>
+        fakeAsync(() => {
+            for (const step of body()) {
+                step === WAIT ? tick(delay) : flush();
+            }
+        }),
+    timeout: () => undefined,
+};
+
+const realTimeDriver: TestDriver = {
+    titleSuffix: ' (zoneless)',
+    // Angular waits with "queueMicrotask", which never runs until fake timers are advanced.
+    whenStable: (fixture, delay, resolver) => Promise.all([fixture.whenStable(), resolver.advanceFakeTimers(delay)]),
+    toTestFn: (body, delay, resolver) => async () => {
+        for (const step of body()) {
+            await (step === WAIT || step === WAIT_FOR_LATE_CALLS ? wait(delay, resolver) : step);
+        }
+    },
+    // Waits cost real time, so a large "customDelay" would otherwise hit the runner's default timeout.
+    timeout: (delay, resolver) => resolver.getDefaultTimeout() + MAX_WAITS_PER_TEST * delay,
+};
+
+async function wait(ms: number, resolver: TestRunnerResolver): Promise<void> {
+    if (await resolver.advanceFakeTimers(ms)) {
+        return;
+    }
+    await new Promise<void>((resolve) => setTimeout(resolve, ms));
+}
+
+function defineValueAccessorTests<T extends ControlValueAccessor, H = T>(
+    config: CVATestConfig<T, H>,
+    driver: TestDriver
+) {
     validateConfig(config);
 
-    describe(`${tryGetName(config)} value accessor tests`, () => {
+    describe(`${tryGetName(config)} value accessor tests${driver.titleSuffix}`, () => {
         const getValuesFn = typeof config.getValues === 'function' ? config.getValues : getValues;
         const testRunnerResolver = new TestRunnerResolver(config.testRunnerType);
+        const delay = config.customDelay ?? 100;
 
         const includedSteps = resolveSteps(config);
         const requiredMethods: (keyof CVAComponentType)[] = ['registerOnChange', 'registerOnTouched', 'writeValue'];
@@ -71,7 +145,20 @@ export function runValueAccessorTests<T extends ControlValueAccessor, H = T>(con
         });
 
         if (typeof config.additionalSetup === 'function') {
-            if (config.additionalSetup.length >= 2) {
+            const usesDone = config.additionalSetup.length >= 2;
+            if (usesDone && testRunnerResolver.testRunnerType === TestRunnerType.Vitest) {
+                // Vitest has no "done": it would pass its test context instead.
+                beforeEach(
+                    () =>
+                        new Promise<void>((resolve, reject) => {
+                            const done = (error?: unknown) => (error ? reject(error) : resolve());
+                            const result: unknown = config.additionalSetup!(fixture, done);
+                            if (isPromiseLike(result)) {
+                                result.then(undefined, reject);
+                            }
+                        })
+                );
+            } else if (usesDone) {
                 // The runner's own "done": errors, "done.fail" and repeated calls behave as that runner defines.
                 beforeEach((done) => {
                     const result: unknown = config.additionalSetup!(fixture, done);
@@ -98,7 +185,7 @@ export function runValueAccessorTests<T extends ControlValueAccessor, H = T>(con
             // defining componentInstance after "additionalSetup",
             // because "detectChanges()" should not be called before it
             fixture.detectChanges();
-            await fixture.whenStable();
+            await driver.whenStable(fixture, delay, testRunnerResolver);
             componentInstance = config.hostTemplate
                 ? config.hostTemplate.getTestingComponent(fixture)
                 : (fixture.componentInstance as any);
@@ -134,6 +221,12 @@ export function runValueAccessorTests<T extends ControlValueAccessor, H = T>(con
                     `The component does not implement ${missing.map((method) => `"${method}()"`).join(', ')}.${hint}`
                 );
             }
+        }
+
+        function itWithWaits(name: string, body: TestBody) {
+            const testFn = driver.toTestFn(body, delay, testRunnerResolver);
+            const timeout = driver.timeout(delay, testRunnerResolver);
+            timeout === undefined ? it(name, testFn) : it(name, testFn, timeout);
         }
 
         function setupPlainValues() {
@@ -177,6 +270,19 @@ export function runValueAccessorTests<T extends ControlValueAccessor, H = T>(con
             }
         }
 
+        function expectNoLateCalls(): void {
+            try {
+                expect(onChangeSpy).toHaveBeenCalledTimes(0);
+                expect(onTouchedSpy).toHaveBeenCalledTimes(0);
+            } catch (error) {
+                console.error(
+                    '"onChange" or "onTouched" was called after the last wait of the test. ' +
+                        'The component calls it from a timer longer than "customDelay".'
+                );
+                throw error;
+            }
+        }
+
         if (includedSteps.has(CVATestSteps.MethodsAreDefined)) {
             it('valueAccessor methods are defined', () => {
                 setupPlainValues();
@@ -209,7 +315,7 @@ export function runValueAccessorTests<T extends ControlValueAccessor, H = T>(con
         }
 
         if (includedSteps.has(CVATestSteps.ValueSetExternally)) {
-            it('value set externally', async () => {
+            itWithWaits('value set externally', function* () {
                 // Tests how much times each method should be called
                 // when value is set externally (e.g. when used in the reactive form, form will call "writeValue")
                 // expecting the "writeValue" to not cause any "onChange" or "onTouched" function calls
@@ -219,24 +325,26 @@ export function runValueAccessorTests<T extends ControlValueAccessor, H = T>(con
                 expect(onChangeSpy).toHaveBeenCalledTimes(0);
                 expect(onTouchedSpy).toHaveBeenCalledTimes(0);
                 componentInstance.writeValue(getValuesFn()[1]);
-                await waitForDelay(config);
+                yield WAIT;
                 expectComponentValueToEqual(getValuesFn()[1]);
                 expect(writeValueSpy).toHaveBeenCalledTimes(2);
                 testRunnerResolver.expectToHaveBeenNthCalledWith(writeValueSpy, 2, [getValuesFn()[1]]);
                 expect(onChangeSpy).toHaveBeenCalledTimes(0);
                 expect(onTouchedSpy).toHaveBeenCalledTimes(0);
                 componentInstance.writeValue(getValuesFn()[2]);
-                await waitForDelay(config);
+                yield WAIT;
                 expectComponentValueToEqual(getValuesFn()[2]);
                 expect(writeValueSpy).toHaveBeenCalledTimes(3);
                 testRunnerResolver.expectToHaveBeenNthCalledWith(writeValueSpy, 3, [getValuesFn()[2]]);
                 expect(onChangeSpy).toHaveBeenCalledTimes(0);
                 expect(onTouchedSpy).toHaveBeenCalledTimes(0);
+                yield WAIT_FOR_LATE_CALLS;
+                expectNoLateCalls();
             });
         }
 
         if (includedSteps.has(CVATestSteps.ResetHandledProperly)) {
-            it("form control's reset() is handled properly", async () => {
+            itWithWaits("form control's reset() is handled properly", function* () {
                 if (typeof config.getComponentValue === 'function') {
                     expectStableValues(0);
                 }
@@ -246,7 +354,7 @@ export function runValueAccessorTests<T extends ControlValueAccessor, H = T>(con
                 expect(onTouchedSpy).toHaveBeenCalledTimes(0);
                 expectComponentValueToEqual(getValuesFn()[0]);
                 componentInstance.writeValue(null);
-                await waitForDelay(config);
+                yield WAIT;
                 expect(writeValueSpy).toHaveBeenCalledTimes(2);
                 testRunnerResolver.expectToHaveBeenNthCalledWith(writeValueSpy, 2, [null]);
                 expect(onChangeSpy).toHaveBeenCalledTimes(0);
@@ -255,37 +363,41 @@ export function runValueAccessorTests<T extends ControlValueAccessor, H = T>(con
                     'Component\'s value after calling "control.reset()" didn\'t meet the expectations.\n' +
                     'If component is expected to get specific value, when nullish one is applied, provide it as "resetCustomValue" in test config.';
                 expectComponentValueToEqual(config.resetCustomValue ? config.resetCustomValue.value : null, context);
+                yield WAIT_FOR_LATE_CALLS;
+                expectNoLateCalls();
             });
         }
 
         if (includedSteps.has(CVATestSteps.SettingDisabledState)) {
-            it('setting the disabled state does not trigger "onChange" or "onTouched"', async () => {
+            itWithWaits('setting the disabled state does not trigger "onChange" or "onTouched"', function* () {
                 // Tests if setting disabled state doesn't call the "onChange" or "onTouched"
                 expectStableValues(1, 2);
                 setupPlainValues();
                 componentInstance.setDisabledState(true);
-                await waitForDelay(config);
+                yield WAIT;
                 componentInstance.writeValue(getValuesFn()[1]);
                 expectComponentValueToEqual(getValuesFn()[1]);
                 testRunnerResolver.expectToHaveBeenNthCalledWith(writeValueSpy, 2, [getValuesFn()[1]]);
                 expect(setDisabledStateSpy).toHaveBeenCalledTimes(1);
                 expect(onChangeSpy).toHaveBeenCalledTimes(0);
                 expect(onTouchedSpy).toHaveBeenCalledTimes(0);
-                await waitForDelay(config);
+                yield WAIT;
                 componentInstance.setDisabledState(false);
-                await waitForDelay(config);
+                yield WAIT;
                 componentInstance.writeValue(getValuesFn()[2]);
-                await waitForDelay(config);
+                yield WAIT;
                 expectComponentValueToEqual(getValuesFn()[2]);
                 testRunnerResolver.expectToHaveBeenNthCalledWith(writeValueSpy, 3, [getValuesFn()[2]]);
                 expect(setDisabledStateSpy).toHaveBeenCalledTimes(2);
                 expect(onChangeSpy).toHaveBeenCalledTimes(0);
                 expect(onTouchedSpy).toHaveBeenCalledTimes(0);
+                yield WAIT_FOR_LATE_CALLS;
+                expectNoLateCalls();
             });
         }
 
         if (includedSteps.has(CVATestSteps.ValueChangedInternally)) {
-            it('value changed internally', async () => {
+            itWithWaits('value changed internally', function* () {
                 // Tests the approach that is used to set value in the component, when the change is internal
                 // E.g. option of a select is clicked or user typed in the input.
                 // When value is set, "onChange" (and "onTouched" depending on the "blur" behavior) methods are expected to be invoked
@@ -294,9 +406,9 @@ export function runValueAccessorTests<T extends ControlValueAccessor, H = T>(con
                 expect(writeValueSpy).toHaveBeenCalledTimes(1);
                 expect(onChangeSpy).toHaveBeenCalledTimes(0);
                 expect(onTouchedSpy).toHaveBeenCalledTimes(0);
-                // "internalValueChangeSetter" may return a Promise, so await it.
-                await config.internalValueChangeSetter!(fixture, getValuesFn()[1]);
-                await waitForDelay(config);
+                // settles a Promise, if "internalValueChangeSetter" returns one
+                yield config.internalValueChangeSetter!(fixture, getValuesFn()[1]);
+                yield WAIT;
                 expectComponentValueToEqual(getValuesFn()[1]);
                 testRunnerResolver.expectToHaveBeenNthCalledWith(onChangeSpy, 1, [getValuesFn()[1]]);
                 expect(onTouchedSpy).toHaveBeenCalledTimes(config.supportsOnBlur ? 0 : 1);
@@ -304,7 +416,7 @@ export function runValueAccessorTests<T extends ControlValueAccessor, H = T>(con
         }
 
         if (includedSteps.has(CVATestSteps.OnBlurSupport)) {
-            it('should emit onTouched event, when "blur" event has been dispatched', async () => {
+            itWithWaits('should emit onTouched event, when "blur" event has been dispatched', function* () {
                 setupPlainValues();
                 // "validateConfig" ensures the selector is set when "supportsOnBlur" is
                 const nativeControl = findNativeControl(config.nativeControlSelector!);
@@ -318,7 +430,7 @@ export function runValueAccessorTests<T extends ControlValueAccessor, H = T>(con
                 nativeControl.dispatchEvent(focusEvent);
                 expect(onTouchedSpy).toHaveBeenCalledTimes(0);
 
-                await waitForDelay(config);
+                yield WAIT;
 
                 const blurEvent = new Event('blur');
                 nativeControl.dispatchEvent(blurEvent);
@@ -330,14 +442,6 @@ export function runValueAccessorTests<T extends ControlValueAccessor, H = T>(con
             });
         }
     });
-}
-
-/**
- * Waits in real time, because the component may emit onChange from a timer.
- * A fake clock is not used, so the suite also runs without zone.js/testing.
- */
-function waitForDelay(config: CVATestConfig<any>): Promise<void> {
-    return new Promise((resolve) => setTimeout(resolve, config.customDelay ?? 100));
 }
 
 function getValues(): [string, string, string] {

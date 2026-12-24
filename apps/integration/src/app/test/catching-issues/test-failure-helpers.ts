@@ -9,8 +9,6 @@ export const MISSING_CALL = /Expected number of calls: 1\s+Received number of ca
 export const WRONG_VALUE = /^expect\(received\)\.toEqual\(/;
 /** "onChange" was not called with the expected value. */
 export const WRONG_CALL_ARGS = /\.toHaveBeenNthCalledWith\(/;
-/** fakeAsync ended with timers the component left behind. */
-export const PENDING_TIMERS = /timer\(s\) still in the queue/;
 
 // Jest colours matcher messages in some terminals.
 // eslint-disable-next-line no-control-regex
