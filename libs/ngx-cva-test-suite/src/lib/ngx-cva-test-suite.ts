@@ -52,7 +52,7 @@ export function runZonelessValueAccessorTests<T extends ControlValueAccessor, H 
 
 /** Wait for "customDelay". */
 const WAIT = Symbol('wait');
-/** Wait for calls from timers longer than "customDelay": all timers in fakeAsync, one more "customDelay" in real time. */
+/** Wait for calls from timers longer than "customDelay": LATE_CALLS_LIMIT in fakeAsync, one more "customDelay" in real time. */
 const WAIT_FOR_LATE_CALLS = Symbol('waitForLateCalls');
 /** WAIT steps plus the WAIT_FOR_LATE_CALLS step in the longest test. */
 const MAX_WAITS_PER_TEST = 5;
@@ -60,6 +60,10 @@ const MAX_WAITS_PER_TEST = 5;
 const MAX_DELAY_WITHOUT_TIMEOUT = 500;
 /** How far fake timers are advanced at once, while a Promise is pending. */
 const SETTLE_STEP = 10;
+/** Fake time after which a pending Promise is left to the test's own timeout. */
+const SETTLE_LIMIT = 60_000;
+/** How much fake time "fakeAsync" tests spend looking for late calls. */
+const LATE_CALLS_LIMIT = 10_000;
 
 /** A test body shared by both suites. Yields a wait step, or a value to settle, such as a Promise. */
 type TestBody = () => Generator<unknown, void, undefined>;
@@ -80,7 +84,14 @@ const fakeAsyncDriver: TestDriver = {
     toTestFn: (body, delay) =>
         fakeAsync(() => {
             for (const step of body()) {
-                step === WAIT ? tick(delay) : flush();
+                if (step === WAIT) {
+                    tick(delay);
+                } else if (step === WAIT_FOR_LATE_CALLS) {
+                    // not "flush()", which throws when the component polls with a timer
+                    tick(LATE_CALLS_LIMIT);
+                } else {
+                    flush();
+                }
             }
         }),
     timeout: () => undefined,
@@ -110,8 +121,9 @@ async function settle(promise: PromiseLike<unknown>, resolver: TestRunnerResolve
         settled = true;
     };
     promise.then(markSettled, markSettled);
-    // Starts with 0ms: a Promise that needs no timers must not use up those the test should catch.
-    for (let time = 0; !settled && time <= resolver.getDefaultTimeout(); time += SETTLE_STEP) {
+    // A Promise that needs no timers must not use up those the test should catch, so start without any, then with 0ms.
+    await Promise.resolve();
+    for (let time = 0; !settled && time <= SETTLE_LIMIT; time += SETTLE_STEP) {
         if (!(await resolver.advanceFakeTimers(time === 0 ? 0 : SETTLE_STEP))) {
             break;
         }

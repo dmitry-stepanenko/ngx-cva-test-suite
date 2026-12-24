@@ -68,14 +68,20 @@ describe('TestRunnerResolver', () => {
             expect(callback).toHaveBeenCalledTimes(1);
         });
 
+        it('reports real timers when the project fakes others but not "setTimeout"', async () => {
+            jest.useFakeTimers({ doNotFake: ['setTimeout'] });
+            expect(await new TestRunnerResolver(TestRunnerType.Jest).advanceFakeTimers(100)).toBe(false);
+        });
+
         it('reports real Vitest timers', async () => {
-            globalRef.vi = { isFakeTimers: () => false };
+            globalRef.vi = {};
             expect(await new TestRunnerResolver(TestRunnerType.Vitest).advanceFakeTimers(100)).toBe(false);
         });
 
         it('advances Vitest fake timers', async () => {
+            jest.useFakeTimers();
             const advanceTimersByTimeAsync = jest.fn(() => Promise.resolve());
-            globalRef.vi = { isFakeTimers: () => true, advanceTimersByTimeAsync };
+            globalRef.vi = { advanceTimersByTimeAsync };
             expect(await new TestRunnerResolver(TestRunnerType.Vitest).advanceFakeTimers(100)).toBe(true);
             expect(advanceTimersByTimeAsync).toHaveBeenCalledWith(100);
         });

@@ -1,4 +1,4 @@
-import { Component } from '@angular/core';
+import { Component, VERSION } from '@angular/core';
 import { tick } from '@angular/core/testing';
 import { CVATestSteps, runValueAccessorTests } from 'ngx-cva-test-suite';
 import { mockConfig, mockMetadata, MockValueAccessorComponent } from '../support/mock-value-accessor';
@@ -23,6 +23,18 @@ class PromiseChangeComponent extends MockValueAccessorComponent {
 class DeferredWriteComponent extends MockValueAccessorComponent {
     writeValue(value: unknown) {
         setTimeout(() => super.writeValue(value), 50);
+    }
+}
+
+@Component(mockMetadata(() => PollingComponent))
+class PollingComponent extends MockValueAccessorComponent {
+    writeValue(value: unknown) {
+        super.writeValue(value);
+        this.poll();
+    }
+
+    private poll() {
+        setTimeout(() => this.poll(), 200);
     }
 }
 
@@ -62,3 +74,14 @@ runValueAccessorTests(
 
 // Exceeds the runner's default timeout if the waits cost real time.
 runValueAccessorTests(mockConfig(MockValueAccessorComponent, { name: 'customDelay of 10s', customDelay: 10_000 }));
+
+// Before Angular 19, "fakeAsync" itself fails a test that leaves a timer pending.
+if (Number(VERSION.major) >= 19) {
+    runValueAccessorTests(
+        mockConfig(PollingComponent, {
+            name: 'polling with a timer that never stops',
+            // the suite calls "flush()" after "internalValueChangeSetter", which throws on such a timer
+            excludeSteps: [CVATestSteps.ValueChangedInternally],
+        })
+    );
+}

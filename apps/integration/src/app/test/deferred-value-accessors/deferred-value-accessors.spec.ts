@@ -116,8 +116,8 @@ const timerPromiseConfig: CVATestConfig<TimerDeferredComponent> = {
     ...timerDeferredConfig,
     name: 'internalValueChangeSetter returning a Promise that needs a timer',
     internalValueChangeSetter: async (fixture, value) => {
-        // longer than "customDelay"
-        await new Promise((resolve) => setTimeout(resolve, 300));
+        // longer than the runner's default timeout, which fake time must not count against
+        await new Promise((resolve) => setTimeout(resolve, 6000));
         fixture.componentInstance.setValueInternally(value);
     },
 };

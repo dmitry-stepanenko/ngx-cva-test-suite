@@ -48,7 +48,7 @@ class SlowInitComponent extends MockValueAccessorComponent {
 class ChangesAfterInitComponent extends MockValueAccessorComponent {
     constructor() {
         super();
-        setTimeout(() => this.onChange('initial'), DEFER_MS);
+        setTimeout(() => this.onChange('initial'));
     }
 }
 
@@ -99,6 +99,18 @@ describe("with Vitest's fake timers installed", () => {
     runZonelessValueAccessorTests(setupWithPromise);
 });
 
+describe('with only "Date" faked', () => {
+    beforeEach(() => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    runZonelessValueAccessorTests(mockConfig(DeferredComponent));
+});
+
 // Vitest passes the option on to the suite's own tests.
 describe('expected failures', { fails: true }, () => {
     const includeSteps = [CVATestSteps.ValueSetExternally];
@@ -109,7 +121,7 @@ describe('expected failures', { fails: true }, () => {
         mockConfig(MockValueAccessorComponent, {
             name: 'additionalSetup that calls done with an error',
             includeSteps,
-            additionalSetup: (_fixture, done: (error?: unknown) => void) => done(new Error('setup failed')),
+            additionalSetup: (_fixture, done) => done(new Error('setup failed')),
         })
     );
 

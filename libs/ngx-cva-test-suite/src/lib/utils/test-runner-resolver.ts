@@ -103,7 +103,7 @@ export class TestRunnerResolver {
     async advanceFakeTimers(ms: number): Promise<boolean> {
         switch (this.testRunnerType) {
             case TestRunnerType.Vitest:
-                if (!vi.isFakeTimers?.()) {
+                if (!isSetTimeoutFaked()) {
                     return false;
                 }
                 await (vi.advanceTimersByTimeAsync
@@ -112,8 +112,7 @@ export class TestRunnerResolver {
                 return true;
 
             case TestRunnerType.Jest:
-                // Jest's modern fake timers (@sinonjs/fake-timers) tag the functions they install.
-                if (!(setTimeout as any).clock) {
+                if (!isSetTimeoutFaked()) {
                     return false;
                 }
                 await (jest.advanceTimersByTimeAsync
@@ -148,6 +147,11 @@ export class TestRunnerResolver {
 
         throw new Error('Could not identify test environment. Expected to get either "vitest", "jest" or "jasmine"');
     }
+}
+
+/** Both runners use @sinonjs/fake-timers, which tags the functions it replaces. Projects may fake only some, like "Date". */
+function isSetTimeoutFaked(): boolean {
+    return !!(setTimeout as any).clock;
 }
 
 /** For synchronous clocks: Promise callbacks, which may set further timers, run only between the steps. */

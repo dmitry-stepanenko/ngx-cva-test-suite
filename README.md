@@ -241,7 +241,7 @@ internalValueChangeSetter: (fixture, value) => {
 };
 ```
 
-#### additionalSetup?: (fixture: ComponentFixture<H>, done: () => void) => void
+#### additionalSetup?: (fixture: ComponentFixture<H>, done: (error?: unknown) => void) => void
 
 Gives an ability to add any additional logic for the setup process.
 It is called before each test, before the suite's first `fixture.detectChanges()`.

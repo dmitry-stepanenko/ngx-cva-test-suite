@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, Type } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnDestroy, Type } from '@angular/core';
 import { CVATestConfig, CVATestSteps, runValueAccessorTests, runZonelessValueAccessorTests } from 'ngx-cva-test-suite';
 import { CounterControlComponent } from './../../controls/counter/counter.component';
 import { mockConfig, mockMetadata, MockValueAccessorComponent } from '../support/mock-value-accessor';
@@ -77,6 +77,20 @@ class LateChangeOnWriteComponent extends MockValueAccessorComponent {
     writeValue(value: unknown) {
         super.writeValue(value);
         setTimeout(() => this.onChange(value), LATE_ON_CHANGE_MS);
+    }
+}
+
+@Component(mockMetadata(() => IntervalChangeOnWriteComponent))
+class IntervalChangeOnWriteComponent extends MockValueAccessorComponent implements OnDestroy {
+    private interval?: ReturnType<typeof setInterval>;
+
+    writeValue(value: unknown) {
+        super.writeValue(value);
+        this.interval ??= setInterval(() => this.onChange(this.value), LATE_ON_CHANGE_MS);
+    }
+
+    ngOnDestroy() {
+        clearInterval(this.interval);
     }
 }
 
@@ -197,9 +211,9 @@ class MutatesWrittenValueComponent extends MockValueAccessorComponent {
     }
 }
 
-/** The runner's own "done": it also accepts an error and may have "fail"; the config types it as "() => void". */
-function asDoneCallback(done: () => void) {
-    return done as (() => void) & ((error?: unknown) => void) & { fail: (error?: unknown) => void };
+/** The runner's own "done" may also have "fail", which the config does not type. */
+function asDoneCallback(done: (error?: unknown) => void) {
+    return done as ((error?: unknown) => void) & { fail: (error?: unknown) => void };
 }
 
 /** A "getValues()" returning new values on every call. */
@@ -240,6 +254,7 @@ const expectedFailures: ExpectedFailure[] = [
     { component: IgnoresWrittenValueComponent, step: CVATestSteps.ValueSetExternally, error: WRONG_VALUE },
     { component: TouchesOnWriteComponent, step: CVATestSteps.ValueSetExternally, error: UNEXPECTED_CALLS },
     { component: LateChangeOnWriteComponent, step: CVATestSteps.ValueSetExternally, error: UNEXPECTED_CALLS },
+    { component: IntervalChangeOnWriteComponent, step: CVATestSteps.ValueSetExternally, error: UNEXPECTED_CALLS },
     { component: IgnoresNullComponent, step: CVATestSteps.ResetHandledProperly, error: WRONG_VALUE },
     { component: ChangesOnResetComponent, step: CVATestSteps.ResetHandledProperly, error: UNEXPECTED_CALLS },
     { component: ChangesOnDisableComponent, step: CVATestSteps.SettingDisabledState, error: UNEXPECTED_CALLS },
@@ -305,7 +320,7 @@ const expectedFailures: ExpectedFailure[] = [
         overrides: {
             name: 'MockValueAccessorComponent with an additionalSetup calling done(error)',
             additionalSetup: (_fixture, done) => {
-                setTimeout(() => asDoneCallback(done)(new Error('done called with an error')));
+                setTimeout(() => done(new Error('done called with an error')));
             },
         },
     },
@@ -327,7 +342,7 @@ const expectedFailures: ExpectedFailure[] = [
         overrides: {
             name: 'MockValueAccessorComponent with an additionalSetup calling done() with a string',
             additionalSetup: (_fixture, done) => {
-                setTimeout(() => asDoneCallback(done)('not an error object'));
+                setTimeout(() => done('not an error object'));
             },
         },
     },
@@ -338,7 +353,7 @@ const expectedFailures: ExpectedFailure[] = [
         overrides: {
             name: 'MockValueAccessorComponent with an additionalSetup calling done() with a plain object',
             additionalSetup: (_fixture, done) => {
-                setTimeout(() => asDoneCallback(done)({ code: 42 }));
+                setTimeout(() => done({ code: 42 }));
             },
         },
     },

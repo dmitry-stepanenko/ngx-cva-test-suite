@@ -105,7 +105,7 @@ export interface CVATestConfig<T extends ControlValueAccessor, H = T> {
      * or the suite's in Vitest, which has none. A setup that declares it finishes when it calls `done`.
      * A thrown error or a rejected Promise fails the test. If the Promise rejects after `done` was called, the runner decides.
      */
-    additionalSetup?: (fixture: ComponentFixture<H>, done: () => void) => void;
+    additionalSetup?: (fixture: ComponentFixture<H>, done: (error?: unknown) => void) => void;
     /**
      * After setting the value, each test waits for the given amount of time before going further with checks. Defaults to 100ms.
      *
