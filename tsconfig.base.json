@@ -4,19 +4,22 @@
         "rootDir": ".",
         "sourceMap": true,
         "declaration": false,
-        "moduleResolution": "node",
-        "emitDecoratorMetadata": true,
+        "module": "esnext",
+        "moduleResolution": "bundler",
         "experimentalDecorators": true,
         "importHelpers": true,
-        "target": "es2015",
-        "module": "esnext",
-        "lib": ["es2017", "dom"],
+        "target": "es2022",
+        "useDefineForClassFields": false,
+        "lib": ["es2022", "dom", "dom.iterable"],
+        "types": [],
         "skipLibCheck": true,
-        "skipDefaultLibCheck": true,
+        "strict": true,
         "strictPropertyInitialization": false,
-        "baseUrl": ".",
+        "noImplicitReturns": true,
+        "noFallthroughCasesInSwitch": true,
+        "forceConsistentCasingInFileNames": true,
         "paths": {
-            "ngx-cva-test-suite": ["libs/ngx-cva-test-suite/src/index.ts"]
+            "ngx-cva-test-suite": ["./libs/ngx-cva-test-suite/src/index.ts"]
         }
     },
     "exclude": ["node_modules", "tmp"]

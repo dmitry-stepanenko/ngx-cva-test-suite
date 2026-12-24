@@ -5,6 +5,7 @@ import { Component, ElementRef, ViewChild } from '@angular/core';
 import { CustomCheckboxControlValueAccessor } from './support/standard-value-accessors-directives';
 
 @Component({
+    standalone: false,
     template: `<input type="checkbox" customCheckboxValueAccessor #ctrl />`,
 })
 export class CVAWrapperComponent {

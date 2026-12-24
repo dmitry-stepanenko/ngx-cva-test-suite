@@ -1,0 +1,35 @@
+{
+    "name": "compat-angular-12",
+    "private": true,
+    "description": "Runs the integration specs against the built package on the oldest supported Angular",
+    "scripts": {
+        "postinstall": "ngcc --properties main",
+        "test": "jest",
+        "typecheck": "tsc -p tsconfig.json"
+    },
+    "nx": {
+        "includedScripts": [
+            "test",
+            "typecheck"
+        ]
+    },
+    "devDependencies": {
+        "@angular/animations": "12.0.0",
+        "@angular/common": "12.0.0",
+        "@angular/compiler": "12.0.0",
+        "@angular/compiler-cli": "12.0.0",
+        "@angular/core": "12.0.0",
+        "@angular/forms": "12.0.0",
+        "@angular/platform-browser": "12.0.0",
+        "@angular/platform-browser-dynamic": "12.0.0",
+        "@types/jest": "26.0.24",
+        "@types/node": "14.14.33",
+        "jest": "27.0.3",
+        "jest-preset-angular": "9.0.7",
+        "rxjs": "6.6.7",
+        "ts-jest": "27.0.3",
+        "tslib": "2.3.0",
+        "typescript": "4.2.4",
+        "zone.js": "0.11.4"
+    }
+}

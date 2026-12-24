@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, Type } from '@angular/core';
+import { ChangeDetectionStrategy, Component, Type, VERSION } from '@angular/core';
 import { CVATestConfig, CVATestSteps, runValueAccessorTests } from 'ngx-cva-test-suite';
 import { CounterControlComponent } from './../../controls/counter/counter.component';
 import { mockConfig, mockMetadata, MockValueAccessorComponent } from '../support/mock-value-accessor';
@@ -12,6 +12,7 @@ import {
 } from './test-failure-helpers';
 
 const counterMetadata = {
+    standalone: false,
     selector: 'lib-counter',
     template: `
         <button (click)="down()" [disabled]="disabled">Down</button>
@@ -419,6 +420,10 @@ describe('Catching issues', () => {
     checkCVATestStepToFail(CounterMock3Component, CVATestSteps.ValueSetExternally, counterOverrides, UNEXPECTED_CALLS);
 
     for (const { component, step, error, overrides } of expectedFailures) {
+        // Since Angular 19 "fakeAsync" flushes leftover timers instead of failing.
+        if (error === PENDING_TIMERS && Number(VERSION.major) >= 19) {
+            continue;
+        }
         checkCVATestStepToFail(component, step, { ...mockConfig(component), ...overrides }, error);
     }
 });

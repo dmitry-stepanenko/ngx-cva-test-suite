@@ -1,0 +1,64 @@
+{
+    "name": "integration",
+    "$schema": "../../node_modules/nx/schemas/project-schema.json",
+    "projectType": "application",
+    "prefix": "lib",
+    "sourceRoot": "apps/integration/src",
+    "tags": [],
+    "implicitDependencies": ["ngx-cva-test-suite"],
+    "targets": {
+        "build": {
+            "executor": "@angular/build:application",
+            "outputs": ["{options.outputPath}"],
+            "defaultConfiguration": "production",
+            "options": {
+                "outputPath": "dist/apps/integration",
+                "index": "apps/integration/src/index.html",
+                "browser": "apps/integration/src/main.ts",
+                "polyfills": ["zone.js"],
+                "tsConfig": "apps/integration/tsconfig.app.json",
+                "inlineStyleLanguage": "scss",
+                "assets": ["apps/integration/src/favicon.ico", "apps/integration/src/assets"],
+                "styles": ["apps/integration/src/styles.scss"]
+            },
+            "configurations": {
+                "production": {
+                    "budgets": [
+                        { "type": "initial", "maximumWarning": "500kb", "maximumError": "1mb" },
+                        { "type": "anyComponentStyle", "maximumWarning": "2kb", "maximumError": "4kb" }
+                    ],
+                    "outputHashing": "all"
+                },
+                "development": {
+                    "optimization": false,
+                    "extractLicenses": false,
+                    "sourceMap": true
+                }
+            }
+        },
+        "serve": {
+            "executor": "@angular/build:dev-server",
+            "continuous": true,
+            "defaultConfiguration": "development",
+            "configurations": {
+                "production": { "buildTarget": "integration:build:production" },
+                "development": { "buildTarget": "integration:build:development" }
+            }
+        },
+        "test": {
+            "command": "jest -c apps/integration/jest.config.js",
+            "outputs": ["{workspaceRoot}/coverage/apps/integration"]
+        },
+        "test-karma": {
+            "executor": "@angular/build:karma",
+            "options": {
+                "tsConfig": "apps/integration/tsconfig.spec-karma.json",
+                "karmaConfig": "apps/integration/karma.conf.js",
+                "polyfills": ["zone.js", "zone.js/testing"],
+                "exclude": ["**/test-failure-helpers.spec.ts"],
+                "watch": false
+            }
+        },
+        "lint": { "command": "eslint apps/integration" }
+    }
+}

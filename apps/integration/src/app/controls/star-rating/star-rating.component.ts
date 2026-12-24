@@ -36,6 +36,7 @@ const STAR_RATING_CONTROL_ACCESSOR = {
 };
 
 @Component({
+    standalone: false,
     selector: 'lib-star-rating',
     templateUrl: './star-rating.component.html',
     styleUrls: ['./star-rating.component.scss'],

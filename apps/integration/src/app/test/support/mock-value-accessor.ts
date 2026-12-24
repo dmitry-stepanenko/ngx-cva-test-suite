@@ -7,6 +7,7 @@ export const MOCK_TEMPLATE = `<input class="native" (blur)="onTouched()" />`;
 /** Metadata for the mock and its broken variants. Each variant registers itself as the value accessor. */
 export function mockMetadata(component: () => Type<unknown>, template = MOCK_TEMPLATE): Component {
     return {
+        standalone: false,
         selector: 'lib-mock-value-accessor',
         template,
         providers: [{ provide: NG_VALUE_ACCESSOR, useExisting: forwardRef(component), multi: true }],

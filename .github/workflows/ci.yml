@@ -6,26 +6,57 @@ on:
         branches:
             - 'master'
 
+permissions:
+    contents: read
+
+env:
+    # By default Nx hides the output of failed tasks.
+    NX_DEFAULT_OUTPUT_STYLE: static
+    NX_CACHE_DIRECTORY: .nx/cache
+    NX_WORKSPACE_DATA_DIRECTORY: .nx/workspace-data
+    # By default the name is the machine ID, so Nx would ignore a cache restored on another runner.
+    NX_DB_NAME: ci
+
 jobs:
     build:
         name: Build and Test
         runs-on: ubuntu-latest
         steps:
-            - name: Checkout
-              uses: actions/checkout@v2
-            - name: Use Node 14.x
-              uses: actions/setup-node@v1
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+              id: node
               with:
-                  node-version: '14.x'
+                  node-version: 24
+            - name: Cache node_modules
+              id: node-modules
+              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: |
+                      node_modules
+                      compat/angular-12/node_modules
+                  key: node-modules-${{ runner.os }}-${{ steps.node.outputs.node-version }}-${{ hashFiles('package-lock.json', 'compat/angular-12/package*.json') }}
+            - name: Cache Nx results
+              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: |
+                      .nx/cache
+                      .nx/workspace-data/*.db
+                  key: nx-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ github.run_id }}-${{ github.run_attempt }}
+                  restore-keys: nx-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-
             - name: Install dependencies
+              if: steps.node-modules.outputs.cache-hit != 'true'
               run: npm ci
             - name: Check Formatting
-              run: git fetch origin master && npm run format:check -- --base=origin/master
+              run: npm run format:check
+            - name: Lint
+              run: npm run lint
             - name: Integration Test (Jest)
               run: npm run test
             - name: Integration Test (Karma)
-              run: npx nx run integration:test-karma
+              run: npm run test-karma
             - name: Build App
-              run: npm run build -- --prod
+              run: npm run build
             - name: Build Package
               run: npm run build-package
+            - name: Test Package on Angular 12
+              run: npm run test:angular-12

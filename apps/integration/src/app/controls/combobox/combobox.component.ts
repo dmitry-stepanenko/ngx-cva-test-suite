@@ -19,6 +19,7 @@ const COUNTER_CONTROL_ACCESSOR = {
 };
 
 @Component({
+    standalone: false,
     selector: 'lib-combobox',
     templateUrl: './combobox.component.html',
     styleUrls: ['./combobox.component.scss'],

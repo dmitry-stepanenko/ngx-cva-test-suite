@@ -5,6 +5,7 @@ import { Component, ElementRef, ViewChild } from '@angular/core';
 import { CustomNumberValueAccessor } from './support/standard-value-accessors-directives';
 
 @Component({
+    standalone: false,
     template: `<input type="number" customNumberValueAccessor #ctrl />`,
 })
 export class CVAWrapperComponent {

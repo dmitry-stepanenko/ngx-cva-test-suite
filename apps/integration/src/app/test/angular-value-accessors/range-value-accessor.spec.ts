@@ -5,6 +5,7 @@ import { Component, ElementRef, ViewChild } from '@angular/core';
 import { CustomRangeValueAccessor } from './support/standard-value-accessors-directives';
 
 @Component({
+    standalone: false,
     template: `<input type="range" customRangeValueAccessor #ctrl />`,
 })
 export class CVAWrapperComponent {

@@ -8,6 +8,7 @@ const COUNTER_CONTROL_ACCESSOR = {
 };
 
 @Component({
+    standalone: false,
     selector: 'lib-counter',
     template: `
         <button (click)="down()" [disabled]="disabled">Down</button>

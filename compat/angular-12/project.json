@@ -1,0 +1,22 @@
+{
+    "name": "compat-angular-12",
+    "$schema": "../../node_modules/nx/schemas/project-schema.json",
+    "projectType": "application",
+    "tags": [],
+    "implicitDependencies": ["integration", "ngx-cva-test-suite"],
+    "targets": {
+        "install": {
+            "command": "node install.mjs",
+            "options": { "cwd": "{projectRoot}" }
+        },
+        "typecheck": {
+            "cache": true,
+            "inputs": ["default", "^default"],
+            "dependsOn": ["install", "ngx-cva-test-suite:build"]
+        },
+        "test": {
+            "inputs": ["default", "^default"],
+            "dependsOn": ["install", "ngx-cva-test-suite:build"]
+        }
+    }
+}
